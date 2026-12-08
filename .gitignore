@@ -1,0 +1,45 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.envrc
+.netrc
+.npmrc
+.pypirc
+.aws/
+.ssh/
+.gnupg/
+credentials*
+secrets*
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+
+# Private media and generated results
+/data/
+/media/
+/uploads/
+/artifacts/
+/outputs/
+
+# Dependencies, caches and build output
+node_modules/
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.py[cod]
+dist/
+build/
+coverage/
+.coverage
+*.log
+
+# Local editor and OS files
+.DS_Store
+.idea/
+.vscode/
