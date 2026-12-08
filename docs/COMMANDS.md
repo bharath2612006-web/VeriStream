@@ -8,3 +8,4 @@ Run Python commands in the repository virtual environment.
 - Validate deployment configuration: docker compose config --quiet
 - Inspect service health: docker compose ps
 - Stop services and preserve volumes: docker compose down
+- Full-stack smoke check: with the Compose stack running and ANALYST_PASSWORD exported, run python tests/smoke_compose.py. This creates one clearly named synthetic WAV record in the catalog.

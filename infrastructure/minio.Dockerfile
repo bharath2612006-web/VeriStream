@@ -6,5 +6,6 @@ RUN CGO_ENABLED=0 go build -trimpath -o /out/minio .
 FROM debian:bookworm-slim
 COPY --from=build /out/minio /usr/local/bin/minio
 RUN useradd --system --uid 10002 storage && mkdir /data && chown storage /data
+COPY --from=build /src/LICENSE /usr/share/doc/minio/LICENSE
 USER storage
 ENTRYPOINT ["minio"]

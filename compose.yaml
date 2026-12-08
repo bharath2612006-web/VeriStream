@@ -1,3 +1,4 @@
+name: veristream_dev
 x-api: &api
   build:
     context: .

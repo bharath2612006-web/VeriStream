@@ -466,3 +466,23 @@ progress {
   accent-color: var(--lime);
   margin-top: 8px;
 }
+.frame-tree {
+  margin-top: 18px;
+  border-top: 1px solid var(--border);
+  padding: 14px 0;
+}
+.frame-tree summary {
+  cursor: pointer;
+}
+.frame-tree p {
+  margin-top: 12px;
+}
+.leaves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.leaves [aria-pressed="true"] {
+  color: var(--lime);
+  border-color: var(--lime);
+}

@@ -1,3 +1,4 @@
+import { FixtureTree } from "./FixtureTree";
 import React, { useEffect, useState } from "react";
 import {
   Activity,
@@ -10,7 +11,12 @@ import {
   Network,
   ShieldCheck,
 } from "lucide-react";
-import { motion, useReducedMotion } from "framer-motion";
+import {
+  motion,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from "framer-motion";
 
 export function Workbench() {
   const [frame, setFrame] = useState(0),
@@ -96,6 +102,7 @@ export function Workbench() {
           </button>
         </div>
       </div>
+      <FixtureTree frame={frame} setFrame={setFrame} />
     </section>
   );
 }
@@ -162,6 +169,8 @@ export function Simulator() {
 export function Overview() {
   const [step, setStep] = useState(-1),
     reduced = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const packetOffset = useTransform(scrollYProgress, [0, 1], [0, -398]);
   useEffect(() => {
     if (step < 0 || step >= 3) return;
     const t = setTimeout(() => setStep(step + 1), 550);
@@ -255,7 +264,8 @@ export function Overview() {
         {[12, 25, 38].map((y) => (
           <g key={y}>
             <path d={`M0 25 C250 25 380 25 500 25 S750 ${y} 1000 ${y}`} />
-            <path
+            <motion.path
+              style={{ strokeDashoffset: reduced ? 0 : packetOffset }}
               className="packet"
               d={`M0 25 C250 25 380 25 500 25 S750 ${y} 1000 ${y}`}
             />

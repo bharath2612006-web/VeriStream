@@ -50,3 +50,20 @@ test("mobile workbench supports keyboard frame selection", async ({ page }) => {
     ),
   ).toBe(true);
 });
+
+test("fixture signature and frame proof respond to tampering", async ({
+  page,
+}) => {
+  await page.goto("/#workbench");
+  await page
+    .getByText("Frame Merkle tree · Fixture signature verified")
+    .click();
+  await expect(page.getByText("Proof matches the signed root.")).toBeVisible();
+  await page.getByRole("button", { name: "Simulate leaf tampering" }).click();
+  await expect(
+    page.getByText("Verification failed after simulated tampering."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Restore original leaf" }).click();
+  await page.getByRole("button", { name: "003", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Frame 003" })).toBeVisible();
+});
