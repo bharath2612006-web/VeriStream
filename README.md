@@ -1,14 +1,34 @@
 # VeriStream
 
-VeriStream is a project for cryptographic media provenance and deepfake detection. Its goal is to help verify where media came from and flag content that may have been manipulated.
+An analyst workspace for signed media provenance and multimodal forensics. Upload WAV, MP4 or WebM, inspect the signed ingestion record, export its certificate, and verify the original file independently in the public verification view. The forensics workbench runs a labeled synthetic fixture. Live uploads receive real cryptographic results.
 
-## Project status
+## Local development
 
-This is the initial repository setup. Runtime requirements, setup commands, and tests will be documented when the first implementation is added.
+Use Python 3.11 or 3.12, FFmpeg, and Node.js 22. From the repository root:
 
-## Contributing
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r backend/requirements.txt
+read -rs -p "Analyst password (12+ characters): " ANALYST_PASSWORD  # Bash
+export ANALYST_PASSWORD
+python -m uvicorn backend.api:app --host 127.0.0.1 --port 8000
+```
 
-- Create a branch from `main` for each change and open a pull request.
-- Describe what changed and how you verified it.
-- Use synthetic or explicitly approved media in tracked fixtures. Keep private media, local configuration, and credentials outside version control.
-- See [AGENTS.md](AGENTS.md) for repository conventions.
+In a second terminal:
+
+```sh
+cd frontend
+npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+Open the local URL printed by Vite. Choose **Analyze media**, sign in with the password you set, and upload a file. From its record, download the certificate. In **Verification**, select the certificate and original file to check both the signature and digest. Local development uses SQLite and disk under the ignored `data/` directory.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md) and [platform API](docs/API_CONTRACT.md)
+- [Schema](docs/DATABASE_SCHEMA.md) and [security](docs/SECURITY.md)
+- [Deployment](docs/DEPLOYMENT.md) and [commands](docs/COMMANDS.md)
+- [Implementation status](docs/TASKS.md) and [development log](docs/DEVELOPMENT_LOG.md)
+- [Collaboration rules](AGENTS.md)

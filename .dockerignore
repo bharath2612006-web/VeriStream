@@ -1,0 +1,13 @@
+**
+!backend/
+!backend/*.py
+!backend/requirements.txt
+!frontend/
+!frontend/src/
+!frontend/src/**
+!frontend/*.json
+!frontend/*.ts
+!frontend/*.html
+!frontend/*.cjs
+!infrastructure/
+!infrastructure/nginx.conf
