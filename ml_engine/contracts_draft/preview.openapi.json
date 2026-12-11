@@ -1,0 +1,344 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "VeriStream local ML preview",
+    "version": "1.0.0-preview"
+  },
+  "paths": {
+    "/analyze": {
+      "post": {
+        "operationId": "analyzePreview",
+        "summary": "Score one H.264 MP4 with four sampled frames",
+        "requestBody": {
+          "required": true,
+          "description": "Raw MP4 bytes. Maximum 32 MiB, one H.264 video stream, 4–1800 frames, at most 2,073,600 pixels per frame.",
+          "content": {
+            "video/mp4": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "model_version",
+                    "is_mock",
+                    "assessment",
+                    "prediction",
+                    "video_fake_score",
+                    "combined_fake_score",
+                    "audio_fake_score",
+                    "audio_status"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "const": "completed"
+                    },
+                    "model_version": {
+                      "const": "efficientnet-b0-320-v1-preview"
+                    },
+                    "is_mock": {
+                      "const": false
+                    },
+                    "assessment": {
+                      "const": "experimental_video_score"
+                    },
+                    "prediction": {
+                      "type": "null"
+                    },
+                    "video_fake_score": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "combined_fake_score": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "description": "Equals video_fake_score in v1."
+                    },
+                    "audio_fake_score": {
+                      "type": "null"
+                    },
+                    "audio_status": {
+                      "enum": [
+                        "no_track",
+                        "present_unanalyzed"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "upload_timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "error",
+                    "prediction",
+                    "video_fake_score",
+                    "combined_fake_score",
+                    "audio_fake_score"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "const": "failed"
+                    },
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "upload_timeout"
+                          ]
+                        }
+                      }
+                    },
+                    "prediction": {
+                      "type": "null"
+                    },
+                    "video_fake_score": {
+                      "type": "null"
+                    },
+                    "combined_fake_score": {
+                      "type": "null"
+                    },
+                    "audio_fake_score": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "video_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "error",
+                    "prediction",
+                    "video_fake_score",
+                    "combined_fake_score",
+                    "audio_fake_score"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "const": "failed"
+                    },
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "video_too_large"
+                          ]
+                        }
+                      }
+                    },
+                    "prediction": {
+                      "type": "null"
+                    },
+                    "video_fake_score": {
+                      "type": "null"
+                    },
+                    "combined_fake_score": {
+                      "type": "null"
+                    },
+                    "audio_fake_score": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "unsupported_media_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "error",
+                    "prediction",
+                    "video_fake_score",
+                    "combined_fake_score",
+                    "audio_fake_score"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "const": "failed"
+                    },
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "unsupported_media_type"
+                          ]
+                        }
+                      }
+                    },
+                    "prediction": {
+                      "type": "null"
+                    },
+                    "video_fake_score": {
+                      "type": "null"
+                    },
+                    "combined_fake_score": {
+                      "type": "null"
+                    },
+                    "audio_fake_score": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "video_unreadable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "error",
+                    "prediction",
+                    "video_fake_score",
+                    "combined_fake_score",
+                    "audio_fake_score"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "const": "failed"
+                    },
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "video_unreadable"
+                          ]
+                        }
+                      }
+                    },
+                    "prediction": {
+                      "type": "null"
+                    },
+                    "video_fake_score": {
+                      "type": "null"
+                    },
+                    "combined_fake_score": {
+                      "type": "null"
+                    },
+                    "audio_fake_score": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "worker_busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "error",
+                    "prediction",
+                    "video_fake_score",
+                    "combined_fake_score",
+                    "audio_fake_score"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "const": "failed"
+                    },
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "worker_busy"
+                          ]
+                        }
+                      }
+                    },
+                    "prediction": {
+                      "type": "null"
+                    },
+                    "video_fake_score": {
+                      "type": "null"
+                    },
+                    "combined_fake_score": {
+                      "type": "null"
+                    },
+                    "audio_fake_score": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

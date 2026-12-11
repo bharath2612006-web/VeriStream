@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Proposed v1 preview queue request",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "job_id",
+    "media_id",
+    "media_type",
+    "storage_bucket",
+    "object_key",
+    "analysis_options"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0-preview"
+    },
+    "job_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "media_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "media_type": {
+      "const": "video"
+    },
+    "storage_bucket": {
+      "type": "string",
+      "minLength": 1
+    },
+    "object_key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "analysis_options": {
+      "type": "object",
+      "required": [
+        "video_detection",
+        "audio_detection",
+        "generate_heatmaps",
+        "generate_embeddings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "video_detection": {
+          "const": true
+        },
+        "audio_detection": {
+          "const": false
+        },
+        "generate_heatmaps": {
+          "const": false
+        },
+        "generate_embeddings": {
+          "const": false
+        }
+      }
+    }
+  }
+}
