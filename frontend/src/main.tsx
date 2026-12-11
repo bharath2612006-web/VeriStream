@@ -24,6 +24,8 @@ import {
   Verify,
 } from "./Operations";
 import { request } from "./api";
+import { GlassStyles } from "./components/liquid-glass/glass-layer";
+import { LiquidButton, LiquidLink } from "./LiquidControls";
 import "./style.css";
 
 const pages = [
@@ -57,34 +59,35 @@ function App() {
   const name = pages.find((p) => p[0] === page)?.[1] || "Overview";
   return (
     <>
+      <GlassStyles />
       <header>
         <a className="brand" href="#overview">
           <Aperture /> VeriStream
         </a>
         <span>Media forensics platform</span>
         {auth && (
-          <button
+          <LiquidButton
             onClick={async () => {
               await request("/logout", { method: "POST" });
               login("");
             }}
           >
             Sign out
-          </button>
+          </LiquidButton>
         )}
       </header>
       <div className="shell">
         <nav aria-label="Workspace">
           <small>WORKSPACE</small>
           {pages.map(([key, title, Icon]) => (
-            <a
+            <LiquidLink
               key={key}
               aria-current={page === key ? "page" : undefined}
               href={"#" + key}
             >
               <Icon size={17} />
               {title}
-            </a>
+            </LiquidLink>
           ))}
         </nav>
         <main>

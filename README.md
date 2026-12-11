@@ -2,6 +2,8 @@
 
 An analyst workspace for signed media provenance and multimodal forensics. Upload WAV, MP4 or WebM, inspect the signed ingestion record, export its certificate, and verify the original file independently in the public verification view. The forensics workbench runs a labeled synthetic fixture. Live uploads receive real cryptographic results.
 
+The interface uses the MIT-licensed [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) WebGL layer for its refracting controls. The copied component sources and license are in `frontend/src/components/liquid-glass/`.
+
 ## Local development
 
 Use Python 3.11 or 3.12, FFmpeg, and Node.js 22. From the repository root:

@@ -1,4 +1,5 @@
 import { Proof } from "./Proof";
+import { LiquidButton, LiquidRange } from "./LiquidControls";
 import React, { useEffect, useState } from "react";
 import { request, upload, download, Job, Detail } from "./api";
 
@@ -54,7 +55,7 @@ export function Login({ done }: { done: (role: string) => void }) {
           onChange={(e) => set(e.target.value)}
         />
       </label>
-      <button className="primary">Sign in</button>
+      <LiquidButton className="primary">Sign in</LiquidButton>
       <p role="alert">{error}</p>
     </form>
   );
@@ -84,7 +85,7 @@ export function Analysis({ open }: { open: (id: string) => void }) {
           onChange={(e) => set(e.target.files?.[0])}
         />
       </label>
-      <button
+      <LiquidButton
         className="primary"
         disabled={!file || busy}
         onClick={async () => {
@@ -103,7 +104,7 @@ export function Analysis({ open }: { open: (id: string) => void }) {
         }}
       >
         {busy ? "Uploading " + pct + "%" : "Start analysis"}
-      </button>
+      </LiquidButton>
       <p role="alert">{error}</p>
     </section>
   );
@@ -119,11 +120,11 @@ export function Catalog({ open }: { open: (id: string) => void }) {
           : !data.length
             ? "No media submitted yet."
             : data.map((j) => (
-                <button className="row" key={j.id} onClick={() => open(j.id)}>
+                <LiquidButton className="row" key={j.id} onClick={() => open(j.id)}>
                   <b>{j.name}</b>
                   <span>{j.status}</span>
                   <time>{new Date(j.created * 1000).toLocaleString()}</time>
-                </button>
+                </LiquidButton>
               )))}
     </section>
   );
@@ -140,8 +141,7 @@ function FrameProof({ id, count }: { id: string; count: number }) {
       <h3>Decoded frame provenance</h3>
       <label>
         Frame {frame + 1} of {count}
-        <input
-          type="range"
+        <LiquidRange
           min="0"
           max={count - 1}
           value={frame}
@@ -155,11 +155,11 @@ function FrameProof({ id, count }: { id: string; count: number }) {
             path={data.path}
             root={data.certificate.manifest.merkle_root}
           />
-          <button
+          <LiquidButton
             onClick={() => download(id + "-frames.json", data.certificate)}
           >
             Download frame certificate
-          </button>
+          </LiquidButton>
         </>
       ) : (
         <p>{error || "Loading frame proof…"}</p>
@@ -198,8 +198,7 @@ export function RecordView({ id }: { id: string }) {
       <code>{d.certificate.manifest.merkle_root}</code>
       <label>
         Byte block {i + 1} of {d.certificate.manifest.leaf_count}
-        <input
-          type="range"
+          <LiquidRange
           min="0"
           max={d.certificate.manifest.leaf_count - 1}
           value={i}
@@ -215,12 +214,12 @@ export function RecordView({ id }: { id: string }) {
       ) : (
         <p>{proof.error}</p>
       )}
-      <button onClick={() => download(id + "-certificate.json", d.certificate)}>
+      <LiquidButton onClick={() => download(id + "-certificate.json", d.certificate)}>
         Download certificate
-      </button>{" "}
-      <button onClick={() => download(id + "-report.json", d)}>
+      </LiquidButton>{" "}
+      <LiquidButton onClick={() => download(id + "-report.json", d)}>
         Export report
-      </button>
+      </LiquidButton>
     </section>
   );
 }
@@ -275,7 +274,7 @@ export function Verify() {
         Media for integrity check (optional)
         <input type="file" onChange={(e) => file(e.target.files?.[0])} />
       </label>
-      <button className="primary">Verify signature</button>
+      <LiquidButton className="primary">Verify signature</LiquidButton>
       <p role="status">{message}</p>
     </form>
   );
@@ -310,18 +309,18 @@ export function Audit() {
                   <time>{new Date(r.created * 1000).toLocaleString()}</time>
                 </div>
               )))}
-      <button disabled={!offset} onClick={() => page(offset - 30)}>
+      <LiquidButton disabled={!offset} onClick={() => page(offset - 30)}>
         Previous
-      </button>{" "}
-      <button disabled={data?.length !== 30} onClick={() => page(offset + 30)}>
+      </LiquidButton>{" "}
+      <LiquidButton disabled={data?.length !== 30} onClick={() => page(offset + 30)}>
         Next
-      </button>{" "}
-      <button
+      </LiquidButton>{" "}
+      <LiquidButton
         disabled={!data}
         onClick={() => download("audit-page.json", data)}
       >
         Export page
-      </button>
+      </LiquidButton>
     </section>
   );
 }
@@ -364,7 +363,7 @@ export function Monitoring() {
             )}
           </>
         ))}
-      <button onClick={() => refresh(v + 1)}>Refresh metrics</button>
+      <LiquidButton onClick={() => refresh(v + 1)}>Refresh metrics</LiquidButton>
     </section>
   );
 }

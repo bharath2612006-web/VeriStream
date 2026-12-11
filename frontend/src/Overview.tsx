@@ -1,4 +1,5 @@
 import { FixtureTree } from "./FixtureTree";
+import { LiquidButton, LiquidLink, LiquidRange } from "./LiquidControls";
 import React, { useEffect, useState } from "react";
 import {
   Activity,
@@ -86,20 +87,19 @@ export function Workbench() {
           </div>
           <label>
             Frame scrubber
-            <input
-              type="range"
+            <LiquidRange
               min="0"
               max="300"
               value={frame}
               onChange={(e) => setFrame(+e.target.value)}
             />
           </label>
-          <button onClick={() => setPlay(!play)}>
+          <LiquidButton onClick={() => setPlay(!play)}>
             {play ? "Pause" : "Play"}
-          </button>{" "}
-          <button onClick={() => setOverlay(!overlay)}>
+          </LiquidButton>{" "}
+          <LiquidButton onClick={() => setOverlay(!overlay)}>
             {overlay ? "Hide" : "Show"} heatmap
-          </button>
+          </LiquidButton>
         </div>
       </div>
       <FixtureTree frame={frame} setFrame={setFrame} />
@@ -115,8 +115,7 @@ export function Simulator() {
       <h2>Traffic split</h2>
       <label>
         Offered load · {rate.toLocaleString()} req/s
-        <input
-          type="range"
+        <LiquidRange
           min="100"
           max="10000"
           step="100"
@@ -178,7 +177,7 @@ export function Overview() {
   }, [step]);
   return (
     <>
-      <section className="hero">
+      <section className="hero"><svg className="signal-landscape" viewBox="0 0 1200 600" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="signal-light"><stop stopColor="#173c29"/><stop offset=".45" stopColor="#d6ff56"/><stop offset=".75" stopColor="#679c36"/><stop offset="1" stopColor="#23445b"/></linearGradient></defs>{Array.from({length:58},(_,i)=><path key={i} d={`M -80 ${360+i*2} C 170 ${580-i*4}, 380 ${90+i}, 520 ${270+Math.sin(i*.23)*15} S 830 ${570-i*5}, 1280 ${i*5-70}`} fill="none" stroke="url(#signal-light)" opacity={.18+(i%6)*.08} strokeWidth={i%8===0?2:.75}/>)}</svg>
         <motion.div
           initial={reduced ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -195,9 +194,9 @@ export function Overview() {
             Inspect manipulation signals and verify the chain of custody behind
             audio and video.
           </p>
-          <a className="primary" href="#analysis">
+          <LiquidLink className="primary liquid-cta" href="#analysis">
             Analyze media <ArrowUpRight size={17} />
-          </a>
+          </LiquidLink>
         </motion.div>
         <div
           className="console"
@@ -250,9 +249,9 @@ export function Overview() {
               ][step + 1]
             }
           </p>
-          <button disabled={step >= 0 && step < 3} onClick={() => setStep(0)}>
+          <LiquidButton className="primary" disabled={step >= 0 && step < 3} onClick={() => setStep(0)}>
             Simulate media scan
-          </button>
+          </LiquidButton>
         </div>
       </section>
       <svg

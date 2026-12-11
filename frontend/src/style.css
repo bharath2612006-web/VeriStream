@@ -1,4 +1,7 @@
-@tailwind utilities;
+@import "tailwindcss";
+:root {
+  --glass-tint: rgba(171, 221, 154, 0.12);
+}
 :root {
   color-scheme: dark;
   font:
@@ -466,6 +469,138 @@ progress {
   accent-color: var(--lime);
   margin-top: 8px;
 }
+
+/* Liquid Glass control skin with the reference's WebGL layer and CSS fallback. */
+.liquid-control,
+.liquid-range {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  border: 1px solid rgba(226, 255, 222, 0.3);
+  border-radius: 999px;
+  background: rgba(181, 219, 169, 0.14);
+  color: #efffe9;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.19),
+    0 8px 24px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(12px) saturate(145%);
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    box-shadow 180ms ease;
+}
+.liquid-control {
+  min-height: 42px;
+  padding: 10px 18px;
+  text-decoration: none;
+}
+.liquid-control[data-glass-ready] {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.liquid-control-content,
+.liquid-range > input {
+  position: relative;
+  z-index: 1;
+}
+.liquid-control-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.liquid-control.primary,
+.liquid-control.liquid-cta {
+  border-color: rgba(220, 255, 151, 0.8);
+  background: rgba(177, 236, 97, 0.38);
+  color: #f4ffe7;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 240, 0.45),
+    0 6px 24px rgba(133, 192, 74, 0.22);
+}
+.liquid-control:hover:not(:disabled) {
+  border-color: rgba(227, 255, 187, 0.65);
+  background-color: rgba(196, 238, 177, 0.23);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28),
+    0 10px 30px rgba(100, 151, 77, 0.23);
+}
+.liquid-control[aria-current="page"] {
+  background: rgba(169, 224, 129, 0.26);
+}
+.liquid-range {
+  display: block;
+  min-height: 32px;
+  border-radius: 99px;
+  margin: 10px 0 14px;
+}
+.liquid-range > input[type="range"] {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  accent-color: #c7ff8b;
+  cursor: grab;
+}
+.liquid-range [data-glass-layer] {
+  pointer-events: none;
+}
+.panel,
+.console {
+  border: 1px solid rgba(195, 232, 183, 0.2);
+  border-radius: 18px;
+  background: linear-gradient(142deg, rgba(23, 37, 26, 0.84), rgba(11, 17, 13, 0.76));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 18px 50px rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(22px) saturate(135%);
+}
+.console {
+  border-color: rgba(215, 245, 190, 0.35);
+  background: linear-gradient(152deg, rgba(42, 61, 38, 0.75), rgba(10, 17, 13, 0.73));
+}
+.pipeline article {
+  background: rgba(21, 31, 23, 0.67);
+}
+nav .liquid-control {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 7px 13px;
+  background: rgba(209, 238, 199, 0.055);
+  border-color: rgba(210, 244, 199, 0.12);
+  color: #d2ddce;
+}
+.liquid-control.row {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  border-radius: 12px;
+  color: #e8f3e5;
+  text-align: left;
+}
+.viewport {
+  overflow: hidden;
+  border-radius: 14px;
+  background: rgba(4, 9, 6, 0.65);
+}
+input:not([type="range"]),
+select,
+textarea {
+  border-color: rgba(213, 243, 204, 0.24);
+  border-radius: 12px;
+  background-color: rgba(221, 246, 213, 0.07);
+  backdrop-filter: blur(14px);
+}
+.drop {
+  border-radius: 18px;
+  background: rgba(221, 246, 213, 0.045);
+}
+@media (prefers-reduced-motion: reduce) {
+  .liquid-control,
+  .liquid-range {
+    transition: none;
+  }
+}
 .frame-tree {
   margin-top: 18px;
   border-top: 1px solid var(--border);
@@ -486,3 +621,18 @@ progress {
   color: var(--lime);
   border-color: var(--lime);
 }
+
+/* Wide signal canvas and floating workspace navigation. */
+body{background:#050705}
+header{max-width:1440px;margin:auto;padding-inline:clamp(18px,5vw,80px);background:#090d09ed}
+.shell{display:block;max-width:1440px;margin:auto}
+nav{position:sticky;top:68px;z-index:4;flex-direction:row;overflow-x:auto;gap:4px;padding:8px clamp(16px,4vw,64px);background:#080c09ed;backdrop-filter:blur(18px);border-bottom:1px solid #283224}
+nav small{display:none}nav a{white-space:nowrap;padding:8px 12px;border-radius:24px}nav a[aria-current]{border-radius:24px}
+main{border:0;padding-inline:clamp(18px,5vw,78px);background:transparent}
+.hero{position:relative;isolation:isolate;min-height:clamp(430px,58vh,740px);padding-inline:clamp(16px,3vw,44px);overflow:hidden;border-radius:16px;background:radial-gradient(ellipse at 53% 48%,#43582666,transparent 38%),linear-gradient(115deg,#0c140c,#0a1009 70%,#132319);grid-template-columns:1.12fr .88fr}
+.signal-landscape{position:absolute;inset:0;width:100%;height:100%;z-index:-1;animation:signal-drift 12s ease-in-out infinite alternate}
+@keyframes signal-drift{to{transform:scale(1.08) translateY(-2%)}}
+.hero h1{font-size:clamp(44px,5.6vw,88px);font-weight:550;letter-spacing:-.065em;text-shadow:0 2px 18px #040704}
+.hero h1 span{font-family:Georgia,serif;font-weight:400;font-style:italic;color:#edffd0}
+.hero p{background:#091109bc;width:fit-content}.primary,.console button{border-radius:24px}.console{background:#101b10ed;box-shadow:0 24px 60px #02050280;border-color:#43563b}.pipeline{margin-top:18px}
+@media(max-width:760px){nav{position:static}.hero{grid-template-columns:1fr;min-height:0;padding:32px 18px}.hero h1{font-size:clamp(42px,9vw,60px)}main{padding:18px 12px}.signal-landscape{opacity:.65}}
