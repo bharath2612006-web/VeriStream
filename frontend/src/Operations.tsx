@@ -1,0 +1,403 @@
+import { Proof } from "./Proof";
+import { LiquidButton, LiquidRange } from "./LiquidControls";
+import React, { useEffect, useState } from "react";
+import { request, upload, download, Job, Detail } from "./api";
+
+function useLoad<T>(path: string, version = 0) {
+  const [data, set] = useState<T>(),
+    [error, fail] = useState("");
+  useEffect(() => {
+    let live = true;
+    set(undefined);
+    fail("");
+    request<T>(path)
+      .then((v) => {
+        if (live) set(v);
+      })
+      .catch((e) => {
+        if (live) fail(e.message);
+      });
+    return () => {
+      live = false;
+    };
+  }, [path, version]);
+  return { data, error };
+}
+export function Login({ done }: { done: (role: string) => void }) {
+  const [password, set] = useState(""),
+    [error, fail] = useState("");
+  return (
+    <form
+      className="panel narrow"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        try {
+          const session = await request<{ role: string }>("/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password }),
+          });
+          done(session.role);
+        } catch (e) {
+          fail(String(e));
+        }
+      }}
+    >
+      <small>ANALYST ACCESS</small>
+      <h2>Sign in to the workspace</h2>
+      <label>
+        Analyst password
+        <input
+          required
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => set(e.target.value)}
+        />
+      </label>
+      <LiquidButton className="primary">Sign in</LiquidButton>
+      <p role="alert">{error}</p>
+    </form>
+  );
+}
+export function Analysis({ open }: { open: (id: string) => void }) {
+  const [file, set] = useState<File>(),
+    [busy, wait] = useState(false),
+    [pct, progress] = useState(0),
+    [error, fail] = useState("");
+  return (
+    <section className="panel">
+      <h2>Submit media</h2>
+      <label
+        className="drop"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          set(e.dataTransfer.files[0]);
+        }}
+      >
+        {file?.name || "Drop an audio or video file here"}
+        <small>WAV, MP4 or WebM · up to 64 MiB</small>
+        <input
+          aria-label="Media file"
+          type="file"
+          accept=".wav,.mp4,.webm"
+          onChange={(e) => set(e.target.files?.[0])}
+        />
+      </label>
+      <LiquidButton
+        className="primary"
+        disabled={!file || busy}
+        onClick={async () => {
+          if (!file) return;
+          wait(true);
+          fail("");
+          try {
+            if (file.size > 67108864) throw Error("Maximum size is 64 MiB");
+            const job = await upload(file, progress);
+            open(job.id);
+          } catch (e) {
+            fail(String(e));
+          } finally {
+            wait(false);
+          }
+        }}
+      >
+        {busy ? "Uploading " + pct + "%" : "Start analysis"}
+      </LiquidButton>
+      <p role="alert">{error}</p>
+    </section>
+  );
+}
+export function Catalog({ open }: { open: (id: string) => void }) {
+  const { data, error } = useLoad<Job[]>("/jobs");
+  return (
+    <section className="panel">
+      <h2>Recent analyses</h2>
+      {error ||
+        (!data
+          ? "Loading…"
+          : !data.length
+            ? "No media submitted yet."
+            : data.map((j) => (
+                <LiquidButton className="row" key={j.id} onClick={() => open(j.id)}>
+                  <b>{j.name}</b>
+                  <span>{j.status}</span>
+                  <time>{new Date(j.created * 1000).toLocaleString()}</time>
+                </LiquidButton>
+              )))}
+    </section>
+  );
+}
+function FrameProof({ id, count }: { id: string; count: number }) {
+  const [frame, set] = useState(0);
+  const { data, error } = useLoad<{
+    hash: string;
+    path: { side: string; hash: string }[];
+    certificate: Detail["certificate"];
+  }>("/jobs/" + id + "/frames/" + frame);
+  return (
+    <div>
+      <h3>Decoded frame provenance</h3>
+      <label>
+        Frame {frame + 1} of {count}
+        <LiquidRange
+          min="0"
+          max={count - 1}
+          value={frame}
+          onChange={(e) => set(+e.target.value)}
+        />
+      </label>
+      {data ? (
+        <>
+          <Proof
+            leaf={data.hash}
+            path={data.path}
+            root={data.certificate.manifest.merkle_root}
+          />
+          <LiquidButton
+            onClick={() => download(id + "-frames.json", data.certificate)}
+          >
+            Download frame certificate
+          </LiquidButton>
+        </>
+      ) : (
+        <p>{error || "Loading frame proof…"}</p>
+      )}
+    </div>
+  );
+}
+export function RecordView({ id }: { id: string }) {
+  const [v, refresh] = useState(0),
+    [i, set] = useState(0);
+  const { data: d, error } = useLoad<Detail>("/jobs/" + id, v),
+    proof = useLoad<{ hash: string; path: { side: string; hash: string }[] }>(
+      "/jobs/" + id + "/proof/" + i,
+    );
+  useEffect(() => {
+    if (d?.status !== "queued") return;
+    const t = setTimeout(() => refresh((v) => v + 1), 1500);
+    return () => clearTimeout(t);
+  }, [d]);
+  if (!d) return <p>{error || "Loading record…"}</p>;
+  return (
+    <section className="panel">
+      <small>PROVENANCE RECORD</small>
+      <h2>{d.name}</h2>
+      <p>
+        {d.status} · {d.result?.description}
+      </p>
+      {d.result?.frames && (
+        <FrameProof id={id} count={d.result.frames.leaves.length} />
+      )}{" "}
+      {d.result?.frame_status && <p>{d.result.frame_status}</p>}
+      <h3>Signed ingestion manifest</h3>
+      <small>FILE SHA-256</small>
+      <code>{d.certificate.manifest.sha256}</code>
+      <small>MERKLE ROOT</small>
+      <code>{d.certificate.manifest.merkle_root}</code>
+      <label>
+        Byte block {i + 1} of {d.certificate.manifest.leaf_count}
+          <LiquidRange
+          min="0"
+          max={d.certificate.manifest.leaf_count - 1}
+          value={i}
+          onChange={(e) => set(+e.target.value)}
+        />
+      </label>
+      {proof.data ? (
+        <Proof
+          leaf={proof.data.hash}
+          path={proof.data.path}
+          root={d.certificate.manifest.merkle_root}
+        />
+      ) : (
+        <p>{proof.error}</p>
+      )}
+      <LiquidButton onClick={() => download(id + "-certificate.json", d.certificate)}>
+        Download certificate
+      </LiquidButton>{" "}
+      <LiquidButton onClick={() => download(id + "-report.json", d)}>
+        Export report
+      </LiquidButton>
+    </section>
+  );
+}
+export function Verify() {
+  const [cert, set] = useState<File>(),
+    [media, file] = useState<File>(),
+    [message, show] = useState("");
+  return (
+    <form
+      className="panel narrow"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!cert) return;
+        try {
+          if (cert.size > 16384) throw Error("Certificate exceeds 16 KiB");
+          const body = new FormData();
+          body.set("certificate", await cert.text());
+          if (media) body.set("media", media);
+          const r = await request<{
+            signature_valid: boolean;
+            file_matches: boolean | null;
+          }>("/verify", { method: "POST", body });
+          show(
+            !r.signature_valid
+              ? "Invalid signature or untrusted signing key."
+              : r.file_matches === false
+                ? "Signature verified. Supplied media differs from the signed digest."
+                : r.file_matches
+                  ? "Signature verified. Media matches the signed digest."
+                  : "Signature verified against the trusted key registry.",
+          );
+        } catch (e) {
+          show(String(e));
+        }
+      }}
+    >
+      <h2>Verify a certificate</h2>
+      <p>
+        Check the signature and optionally compare the original media with its
+        signed digest.
+      </p>
+      <label>
+        Provenance certificate
+        <input
+          type="file"
+          required
+          accept=".json"
+          onChange={(e) => set(e.target.files?.[0])}
+        />
+      </label>
+      <label>
+        Media for integrity check (optional)
+        <input type="file" onChange={(e) => file(e.target.files?.[0])} />
+      </label>
+      <LiquidButton className="primary">Verify signature</LiquidButton>
+      <p role="status">{message}</p>
+    </form>
+  );
+}
+export function Audit() {
+  const [query, set] = useState(""),
+    [offset, page] = useState(0);
+  const { data, error } = useLoad<
+    { id: number; created: number; action: string; job: string }[]
+  >("/audit?offset=" + offset + "&search=" + encodeURIComponent(query));
+  return (
+    <section className="panel">
+      <h2>Audit history</h2>
+      <input
+        placeholder="Search event or job ID"
+        aria-label="Search events"
+        value={query}
+        onChange={(e) => {
+          set(e.target.value);
+          page(0);
+        }}
+      />
+      {error ||
+        (!data
+          ? "Loading…"
+          : data.length === 0
+            ? "No events found."
+            : data.map((r) => (
+                <div className="row" key={r.id}>
+                  <b>{r.action}</b>
+                  <span>{r.job}</span>
+                  <time>{new Date(r.created * 1000).toLocaleString()}</time>
+                </div>
+              )))}
+      <LiquidButton disabled={!offset} onClick={() => page(offset - 30)}>
+        Previous
+      </LiquidButton>{" "}
+      <LiquidButton disabled={data?.length !== 30} onClick={() => page(offset + 30)}>
+        Next
+      </LiquidButton>{" "}
+      <LiquidButton
+        disabled={!data}
+        onClick={() => download("audit-page.json", data)}
+      >
+        Export page
+      </LiquidButton>
+    </section>
+  );
+}
+export function Monitoring() {
+  const [v, refresh] = useState(0),
+    { data, error } = useLoad<{
+      mode: string;
+      storage: string;
+      worker: string;
+      jobs_by_status: Record<string, number>;
+    }>("/monitor", v);
+  return (
+    <section className="panel">
+      <h2>System monitoring</h2>
+      {error ||
+        (!data ? (
+          "Loading…"
+        ) : (
+          <>
+            <div className="stats">
+              {Object.entries({
+                Mode: data.mode,
+                Storage: data.storage,
+                Worker: data.worker,
+              }).map(([k, v]) => (
+                <div key={k}>
+                  <small>{k}</small>
+                  <strong>{v}</strong>
+                </div>
+              ))}
+            </div>
+            <h3>Job counts</h3>
+            {Object.entries(data.jobs_by_status).map(([k, v]) => (
+              <p key={k}>
+                {k} · {v}
+              </p>
+            ))}
+            {!Object.keys(data.jobs_by_status).length && (
+              <p>No jobs recorded.</p>
+            )}
+          </>
+        ))}
+      <LiquidButton onClick={() => refresh(v + 1)}>Refresh metrics</LiquidButton>
+    </section>
+  );
+}
+
+export function Dashboard() {
+  const { data, error } = useLoad<{
+    total: number;
+    signed: number;
+    queued: number;
+    inconclusive: number;
+    unavailable: number;
+  }>("/dashboard");
+  return (
+    <section className="panel">
+      <small>CATALOG TOTALS</small>
+      <h2>Analysis activity</h2>
+      {data ? (
+        <div className="stats">
+          {[
+            ["Media scans", data.total],
+            ["Signed records", data.signed],
+            ["Queued", data.queued],
+            ["Mock inconclusive", data.inconclusive],
+            ["Inference unavailable", data.unavailable],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <small>{label}</small>
+              <strong>{value}</strong>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p>{error || "Loading catalog…"}</p>
+      )}
+    </section>
+  );
+}

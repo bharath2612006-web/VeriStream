@@ -43,3 +43,12 @@ coverage/
 .DS_Store
 .idea/
 .vscode/
+
+# Private datasets, checkpoints and browser test artifacts
+/datasets/
+*.ckpt
+*.safetensors
+*.pt
+*.pth
+test-results/
+playwright-report/

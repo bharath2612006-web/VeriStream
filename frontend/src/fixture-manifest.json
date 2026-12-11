@@ -1,0 +1,5 @@
+{
+  "public_key": "7a3ad7261237b9168b7dcd57574cb33f71d1ca83fdb4ef10ec286d8f8789ea0e",
+  "message": "{\"frames\":301,\"merkle_root\":\"7353fb2af8e9199a3eed2b819fc6285c56b2b50850fc7967c0dea06c2b8e9028\",\"source\":\"VeriStream synthetic frame identifiers\"}",
+  "signature": "dc5e6c0e53eb8dce8e2a8a5217bfe5f59b0ba52948cd99dfb8f6166d6070e7b3db1f00c6ea7803f575fced71cb11f259bf675578d74074db703b2519f423ce01"
+}

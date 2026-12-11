@@ -1,0 +1,49 @@
+{
+  "uid": "veristream",
+  "title": "VeriStream platform",
+  "schemaVersion": 39,
+  "panels": [
+    {
+      "id": 1,
+      "title": "API requests per second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "veristream"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(veristream_http_seconds_count[5m])) by (route)"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "API p95 latency (seconds)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "veristream"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum(rate(veristream_http_seconds_bucket[5m])) by (le,route))"
+        }
+      ]
+    }
+  ]
+}
