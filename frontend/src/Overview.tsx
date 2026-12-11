@@ -177,7 +177,7 @@ export function Overview() {
   }, [step]);
   return (
     <>
-      <section className="hero"><svg className="signal-landscape" viewBox="0 0 1200 600" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="signal-light"><stop stopColor="#173c29"/><stop offset=".45" stopColor="#d6ff56"/><stop offset=".75" stopColor="#679c36"/><stop offset="1" stopColor="#23445b"/></linearGradient></defs>{Array.from({length:58},(_,i)=><path key={i} d={`M -80 ${360+i*2} C 170 ${580-i*4}, 380 ${90+i}, 520 ${270+Math.sin(i*.23)*15} S 830 ${570-i*5}, 1280 ${i*5-70}`} fill="none" stroke="url(#signal-light)" opacity={.18+(i%6)*.08} strokeWidth={i%8===0?2:.75}/>)}</svg>
+      <section className="hero"><svg className="signal-landscape" viewBox="0 0 1200 600" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="signal-light"><stop stopColor="#10294a"/><stop offset=".45" stopColor="#0a84ff"/><stop offset=".75" stopColor="#65b5ff"/><stop offset="1" stopColor="#4546a8"/></linearGradient></defs>{Array.from({length:58},(_,i)=><path key={i} d={`M -80 ${360+i*2} C 170 ${580-i*4}, 380 ${90+i}, 520 ${270+Math.sin(i*.23)*15} S 830 ${570-i*5}, 1280 ${i*5-70}`} fill="none" stroke="url(#signal-light)" opacity={.18+(i%6)*.08} strokeWidth={i%8===0?2:.75}/>)}</svg>
         <motion.div
           initial={reduced ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -232,7 +232,7 @@ export function Overview() {
                   x2={i * 4.4}
                   y1={55 - h / 2}
                   y2={55 + h / 2}
-                  stroke={i > 58 && i < 68 ? "#ff3b5c" : "#c8ff2e"}
+                  stroke={i > 58 && i < 68 ? "#ff3b5c" : "#0a84ff"}
                   strokeWidth="2"
                 />
               );
