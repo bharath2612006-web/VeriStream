@@ -11,7 +11,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r backend/requirements.txt
-      - run: python -m pytest -q
+      - run: python -m pytest -q tests
+      - run: PYTHONPATH=ml_engine python -m unittest test_ff_manifest
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
