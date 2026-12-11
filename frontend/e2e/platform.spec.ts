@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-test("upload, export, verify and detect changed media", async ({ page }) => {
+test("upload, export, verify and detect changed media", async ({ page }, testInfo) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Analyze media", exact: true }).click();
   await page.getByLabel("Analyst password").fill("synthetic-browser-fixture");
@@ -16,9 +16,12 @@ test("upload, export, verify and detect changed media", async ({ page }) => {
   ).toBeVisible();
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download certificate" }).click();
-  const cert = await (await saved).path();
-  await page.getByRole("link", { name: "Verification", exact: true }).click();
-  await page.getByLabel("Provenance certificate").setInputFiles(cert!);
+  const download = await saved;
+  const cert = testInfo.outputPath(download.suggestedFilename());
+  await download.saveAs(cert);
+  await page.goto("/#verify");
+  await expect(page.getByRole("heading", { name: "Verify a certificate" })).toBeVisible();
+  await page.getByLabel("Provenance certificate").setInputFiles(cert);
   await page.getByLabel("Media for integrity check").setInputFiles(wav);
   await page.getByRole("button", { name: "Verify signature" }).click();
   await expect(page.getByRole("status")).toContainText(
