@@ -67,6 +67,30 @@ def decode(path: Path):
     return leaves
 
 
+def preview_frame(path: Path, index: int):
+    """Decode one of the first MAX_FRAMES frames as a bounded JPEG preview."""
+    if not 0 <= index < MAX_FRAMES:
+        raise ValueError("Frame is outside the preview limit")
+    with path.open("rb") as source:
+        head = source.read(16)
+    fmt = "mov" if head[4:8] == b"ftyp" else "matroska"
+    command = [
+        "ffmpeg", "-nostdin", "-v", "error", "-max_alloc", "67108864",
+        "-protocol_whitelist", "file", "-format_whitelist", fmt,
+        "-f", fmt, "-threads", "1", "-i", str(path),
+        "-map", "0:v:0", "-an", "-sn", "-dn",
+        "-vf", f"select=eq(n\\,{index}),scale=960:540:force_original_aspect_ratio=decrease:flags=bilinear,pad=960:540:(ow-iw)/2:(oh-ih)/2,format=yuvj420p",
+        "-frames:v", "1", "-threads", "1", "-f", "image2pipe",
+        "-vcodec", "mjpeg", "pipe:1",
+    ]
+    result = subprocess.run(
+        command, capture_output=True, timeout=20, check=True
+    )
+    if not result.stdout.startswith(b"\xff\xd8") or len(result.stdout) > 4 * 1024 * 1024:
+        raise ValueError("Could not create a safe frame preview")
+    return result.stdout
+
+
 def frame_record(job, manifest, source, key):
     leaves = decode(source)
     metadata = {
