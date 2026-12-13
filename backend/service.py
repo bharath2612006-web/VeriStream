@@ -181,6 +181,20 @@ def process(job):
                 result["frame_status"] = (
                     "Frame decoding unavailable or media exceeds decoder limits"
                 )
+        if os.getenv("ML_QUEUE_ENABLED", "false").lower() == "true":
+            from .ml_integration import enqueue
+
+            queued, inference_result = enqueue(job, manifest)
+            if queued:
+                result = {**inference_result, **{
+                    key: result[key] for key in ("frames", "frame_status") if key in result
+                }}
+                status = "inference_queued"
+            elif inference_result:
+                result = {**inference_result, **{
+                    key: result[key] for key in ("frames", "frame_status") if key in result
+                }}
+                status = "inference_unavailable"
         changed = db.execute(
             update(jobs)
             .where(jobs.c.id == job, jobs.c.status == "queued")

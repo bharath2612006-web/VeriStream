@@ -2,6 +2,8 @@ import base64
 import json
 import os
 import secrets
+import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Optional
@@ -20,6 +22,7 @@ from fastapi import (
     Response,
     UploadFile,
 )
+from fastapi.responses import StreamingResponse
 from prometheus_client import CONTENT_TYPE_LATEST, Histogram, generate_latest
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, insert, select
@@ -71,6 +74,8 @@ class Login(BaseModel):
 
 
 def member(vs_session: str = Cookie(default="")):
+    if os.getenv("LOCAL_NO_AUTH") == "true":
+        return "analyst"
     with s.engine.connect() as db:
         expires = db.scalar(
             select(s.sessions.c.expires).where(
@@ -131,7 +136,7 @@ def logout(response: Response, vs_session: str = Cookie(default="")):
 
 @app.get(api + "/session")
 def session(role: str = Depends(member)):
-    return {"role": role, "mode": s.MODE}
+    return {"role": role, "mode": s.MODE, "local_access": os.getenv("LOCAL_NO_AUTH") == "true"}
 
 
 @app.get(api + "/health")
@@ -199,11 +204,18 @@ def submit(background: BackgroundTasks, media: UploadFile = File(...)):
 def listings():
     with s.engine.connect() as db:
         rows = db.execute(
-            select(s.jobs.c.id, s.jobs.c.name, s.jobs.c.status, s.jobs.c.created)
+            select(s.jobs.c.id, s.jobs.c.name, s.jobs.c.status, s.jobs.c.created,
+                   s.jobs.c.certificate)
             .order_by(s.jobs.c.created.desc())
             .limit(200)
         ).mappings()
-        return [dict(row) for row in rows]
+        result = []
+        for row in rows:
+            item = dict(row)
+            certificate = json.loads(item.pop("certificate") or "{}")
+            item["media_type"] = certificate.get("manifest", {}).get("media_type")
+            result.append(item)
+        return result
 
 
 def lookup(job):
@@ -226,12 +238,130 @@ def detail(job: str):
     }
 
 
+@app.get(api + "/jobs/{job}/samples", dependencies=[Depends(member)])
+def samples(job: str):
+    from .samples import inspect_video
+    manifest = json.loads(lookup(job)["certificate"])["manifest"]
+    if not manifest.get("media_type", "").startswith("video/"):
+        raise HTTPException(422, "Choose a video upload.")
+    try:
+        with tempfile.TemporaryDirectory(dir=s.ROOT) as folder:
+            source = Path(folder) / "media"
+            if s.store:
+                s.store.fget_object(s.bucket, job, str(source))
+            else:
+                source = s.ROOT / job
+            return inspect_video(source, Path(folder))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise HTTPException(422, "Could not sample this clip. Try a short H.264 MP4 with at least four frames.")
+
+
+@app.get(api + "/jobs/{job}/frames/{index}/image", dependencies=[Depends(member)])
+def frame_image(job: str, index: int):
+    row = lookup(job)
+    result = json.loads(row["result"] or "{}")
+    frames = result.get("frames")
+    if not frames or not 0 <= index < len(frames["leaves"]):
+        raise HTTPException(404, "No decoded preview for this frame")
+
+    from .frames import preview_frame
+
+    try:
+        if s.store:
+            with tempfile.TemporaryDirectory(dir=s.ROOT) as folder:
+                source = Path(folder) / "media"
+                s.store.fget_object(s.bucket, job, str(source))
+                image = preview_frame(source, index)
+        else:
+            image = preview_frame(s.ROOT / job, index)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise HTTPException(422, "Could not decode this frame from the uploaded video")
+    return Response(
+        image,
+        media_type="image/jpeg",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+    )
+
+
 @app.get(api + "/jobs/{job}/proof/{index}", dependencies=[Depends(member)])
 def inclusion(job: str, index: int):
     leaves = json.loads(lookup(job)["leaves"])
     if not 0 <= index < len(leaves):
         raise HTTPException(404, "Unknown byte block")
     return {"index": index, "hash": leaves[index], "path": p.proof(leaves, index)}
+
+
+@app.get(api + "/jobs/{job}/media", dependencies=[Depends(member)])
+def job_media(job: str, request: Request):
+    row = lookup(job)
+    manifest = json.loads(row["certificate"] or "{}").get("manifest", {})
+    total = manifest.get("size", 0)
+    if not total:
+        raise HTTPException(404, "Original media is unavailable")
+
+    start, end, status = 0, total - 1, 200
+    raw_range = request.headers.get("range")
+    if raw_range:
+        try:
+            unit, value = raw_range.split("=", 1)
+            if unit != "bytes" or "," in value:
+                raise ValueError
+            first, last = value.split("-", 1)
+            if first:
+                start = int(first)
+                end = int(last) if last else total - 1
+            else:
+                suffix = int(last)
+                if suffix <= 0:
+                    raise ValueError
+                start, end = max(0, total - suffix), total - 1
+            if start < 0 or start >= total or end < start:
+                raise ValueError
+            end = min(end, total - 1)
+            status = 206
+        except ValueError:
+            return Response(status_code=416, headers={"Content-Range": f"bytes */{total}"})
+
+    length = end - start + 1
+
+    def content():
+        if s.store:
+            remote = s.store.get_object(
+                s.bucket, job, offset=start, length=length if status == 206 else 0
+            )
+            try:
+                while True:
+                    part = remote.read(64 * 1024)
+                    if not part:
+                        break
+                    yield part
+            finally:
+                remote.close()
+                remote.release_conn()
+        else:
+            with (s.ROOT / job).open("rb") as source:
+                source.seek(start)
+                remaining = length
+                while remaining:
+                    part = source.read(min(64 * 1024, remaining))
+                    if not part:
+                        break
+                    remaining -= len(part)
+                    yield part
+
+    headers = {
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(length),
+        "Content-Disposition": "inline",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if status == 206:
+        headers["Content-Range"] = f"bytes {start}-{end}/{total}"
+    return StreamingResponse(
+        content(), status_code=status,
+        media_type=manifest.get("media_type", "application/octet-stream"),
+        headers=headers,
+    )
 
 
 @app.get(api + "/keys")

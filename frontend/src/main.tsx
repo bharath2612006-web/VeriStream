@@ -12,7 +12,9 @@ import {
   History,
   Gauge,
 } from "lucide-react";
-import { Overview, Workbench } from "./Overview";
+import { Overview } from "./Overview";
+import { Workbench } from "./Workbench";
+import { Engine } from "./Engine";
 import {
   Analysis,
   Audit,
@@ -32,6 +34,7 @@ const pages = [
   ["overview", "Overview", Activity],
   ["dashboard", "Dashboard", LayoutDashboard],
   ["analysis", "Media analysis", ScanLine],
+  ["engine", "ML Engine", Gauge],
   ["workbench", "Forensics workbench", SlidersHorizontal],
   ["provenance", "Provenance explorer", GitBranch],
   ["verify", "Verification", ShieldCheck],
@@ -40,15 +43,15 @@ const pages = [
 ] as const;
 function App() {
   const [route, setRoute] = useState(location.hash.slice(1) || "overview"),
-    [auth, login] = useState("");
+    [auth, login] = useState(""), [localAccess, setLocalAccess] = useState(false);
   useEffect(() => {
     const change = () => {
       setRoute(location.hash.slice(1) || "overview");
       window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", change);
-    request<{ role: string }>("/session")
-      .then((session) => login(session.role))
+    request<{ role: string; local_access?: boolean }>("/session")
+      .then((session) => { login(session.role); setLocalAccess(Boolean(session.local_access)); })
       .catch(() => {});
     return () => window.removeEventListener("hashchange", change);
   }, []);
@@ -65,7 +68,8 @@ function App() {
           <Aperture /> VeriStream
         </a>
         <span>Media forensics platform</span>
-        {auth && (
+        {localAccess && <span>Local workspace · no password required</span>}
+        {auth && !localAccess && (
           <LiquidButton
             onClick={async () => {
               await request("/logout", { method: "POST" });
@@ -109,6 +113,8 @@ function App() {
             ) : (
               <Analysis open={open} />
             )
+          ) : page === "engine" ? (
+            <Engine key={id} initial={id} />
           ) : page === "audit" ? (
             <Audit />
           ) : page === "monitor" ? (

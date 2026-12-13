@@ -10,6 +10,13 @@ export interface Job {
   name: string;
   status: string;
   created: number;
+  media_type?: string;
+}
+export function mediaUrl(id: string) {
+  return base + "/jobs/" + encodeURIComponent(id) + "/media";
+}
+export function frameImageUrl(id: string, index: number) {
+  return base + "/jobs/" + encodeURIComponent(id) + "/frames/" + index + "/image";
 }
 export interface Certificate {
   key_id: string;
@@ -19,6 +26,7 @@ export interface Certificate {
     merkle_root: string;
     leaf_count: number;
     size: number;
+    media_type?: string;
   };
 }
 export interface Detail extends Job {
@@ -26,6 +34,15 @@ export interface Detail extends Job {
   result: {
     source: string;
     description: string;
+    is_mock?: boolean;
+    inference_status?: "queued" | "complete" | "failed" | "unavailable";
+    assessment?: string;
+    model_version?: string;
+    video_fake_score?: number | null;
+    audio_fake_score?: number | null;
+    audio_status?: "no_track" | "present_unanalyzed";
+    prediction?: string | null;
+    error_code?: string;
     frame_status?: string;
     frames?: { certificate: Certificate; leaves: string[] };
   } | null;

@@ -6,6 +6,9 @@ from . import service as s
 if __name__ == "__main__":
     while True:
         s.queue.set("vs:worker:heartbeat", "alive", ex=90)
+        from .ml_integration import consume_results
+
+        consume_results(block_ms=25)
         with s.engine.connect() as db:
             pending = db.scalars(
                 select(s.jobs.c.id).where(s.jobs.c.status == "queued").limit(50)

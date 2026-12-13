@@ -175,7 +175,7 @@ export function RecordView({ id }: { id: string }) {
       "/jobs/" + id + "/proof/" + i,
     );
   useEffect(() => {
-    if (d?.status !== "queued") return;
+    if (!d || !["queued", "processing", "inference_queued", "inference_running"].includes(d.status)) return;
     const t = setTimeout(() => refresh((v) => v + 1), 1500);
     return () => clearTimeout(t);
   }, [d]);
@@ -184,9 +184,36 @@ export function RecordView({ id }: { id: string }) {
     <section className="panel">
       <small>PROVENANCE RECORD</small>
       <h2>{d.name}</h2>
+      {d.certificate.manifest.media_type?.startsWith("video/") && <a className="liquid-control" href={"#engine/" + id}>Inspect video in ML Engine →</a>}
+      <article className="readable-report">
+        <h3>Digital signature report</h3>
+        <p>This record identifies your uploaded file, {d.name}, containing {d.certificate.manifest.size.toLocaleString()} bytes. VeriStream created a digital fingerprint of its contents and signed a record of that fingerprint.</p>
+        <ol className="signature-story">
+          <li>File received — the original upload is recorded.</li>
+          <li>Fingerprint created — a unique value represents the exact file contents.</li>
+          <li>Blocks linked — {d.certificate.manifest.leaf_count} blocks form one integrity record.</li>
+          <li>Record signed — the certificate can be checked using the trusted public key.</li>
+        </ol>
+        <small>Animated explanation of completed signing steps. Processing status below updates from the server.</small>
+        <p>Use this certificate later to check whether a file is identical to the version uploaded here. A valid signature does not prove that the video depicts a real event or has never been edited.</p>
+        <p>Model analysis: {d.result?.description || "No model result is available yet."}</p>
+        <LiquidButton onClick={() => window.print()}>Export PDF / Print report</LiquidButton>
+      </article>
       <p>
         {d.status} · {d.result?.description}
       </p>
+      {d.result?.source === "ml_preview" && d.result.video_fake_score != null && (
+        <div className="panel">
+          <h3>Experimental video score</h3>
+          <p>{(d.result.video_fake_score * 100).toFixed(1)}% manipulation score</p>
+          <p>
+            Uncalibrated research output, not a verdict. The preview does not
+            analyze audio{d.result.audio_status === "present_unanalyzed" ? "; an audio track was detected but not analyzed." : "."}
+          </p>
+          {d.result.model_version && <small>MODEL · {d.result.model_version}</small>}
+        </div>
+      )}
+      <details className="technical-details"><summary>Technical evidence and fingerprints</summary>
       {d.result?.frames && (
         <FrameProof id={id} count={d.result.frames.leaves.length} />
       )}{" "}
@@ -214,6 +241,7 @@ export function RecordView({ id }: { id: string }) {
       ) : (
         <p>{proof.error}</p>
       )}
+      </details>
       <LiquidButton onClick={() => download(id + "-certificate.json", d.certificate)}>
         Download certificate
       </LiquidButton>{" "}
@@ -276,6 +304,7 @@ export function Verify() {
       </label>
       <LiquidButton className="primary">Verify signature</LiquidButton>
       <p role="status">{message}</p>
+      {message && <article className="readable-report"><h3>Verification report</h3><p>Certificate: {cert?.name}. Media: {media?.name || "No media supplied"}.</p><p>{message}</p><p>A matching file means its bytes agree with the signed record. Signature verification checks the trusted signer. These checks do not determine whether the scenes in a video are true.</p><LiquidButton type="button" onClick={() => window.print()}>Export PDF / Print report</LiquidButton></article>}
     </form>
   );
 }

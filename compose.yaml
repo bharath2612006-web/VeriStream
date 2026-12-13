@@ -6,6 +6,9 @@ x-api: &api
   environment:
     STATE_DIR: /state
     APP_MODE: demo
+    LOCAL_NO_AUTH: ${LOCAL_NO_AUTH:-true}
+    ML_QUEUE_ENABLED: ${ML_QUEUE_ENABLED:-false}
+    VERISTREAM_QUEUE_PREFIX: ${VERISTREAM_QUEUE_PREFIX:-veristream:v1}
     ANALYST_PASSWORD: ${ANALYST_PASSWORD:?set ANALYST_PASSWORD}
     REVIEWER_PASSWORD: ${REVIEWER_PASSWORD:-}
     DATABASE_URL: postgresql+psycopg://veristream:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db/veristream
@@ -58,6 +61,23 @@ services:
     command: ["python","-m","backend.worker"]
     depends_on:
       api: {condition: service_healthy}
+  ml-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "ml_engine/queue_worker.py"]
+    environment:
+      VERISTREAM_REDIS_URL: redis://redis:6379/0
+      VERISTREAM_S3_ENDPOINT: http://minio:9000
+      VERISTREAM_BUCKET: veristream-media
+      VERISTREAM_PREVIEW_URL: ${VERISTREAM_PREVIEW_URL:-http://host.docker.internal:8766/analyze}
+      VERISTREAM_QUEUE_PREFIX: ${VERISTREAM_QUEUE_PREFIX:-veristream:v1}
+      AWS_ACCESS_KEY_ID: veristream
+      AWS_SECRET_ACCESS_KEY: ${MINIO_PASSWORD:?set MINIO_PASSWORD}
+    depends_on:
+      redis: {condition: service_started}
+      minio: {condition: service_started}
+    profiles: [ml]
   web:
     build:
       context: .

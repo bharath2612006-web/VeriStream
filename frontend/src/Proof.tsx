@@ -7,10 +7,12 @@ export function Proof({
   leaf,
   path,
   root,
+  showSimulation = true,
 }: {
   leaf: string;
   path: Node[];
   root: string;
+  showSimulation?: boolean;
 }) {
   const [tamper, set] = useState(false),
     [matches, show] = useState<boolean | null>(null);
@@ -57,9 +59,11 @@ export function Proof({
           </li>
         ))}
       </ol>
-      <button aria-pressed={tamper} onClick={() => set(!tamper)}>
-        {tamper ? "Restore original leaf" : "Simulate leaf tampering"}
-      </button>
+      {showSimulation && (
+        <button aria-pressed={tamper} onClick={() => set(!tamper)}>
+          {tamper ? "Restore original leaf" : "Simulate leaf tampering"}
+        </button>
+      )}
       <p aria-live="polite">
         {matches === null
           ? "Checking proof…"

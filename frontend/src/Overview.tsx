@@ -1,4 +1,3 @@
-import { FixtureTree } from "./FixtureTree";
 import { LiquidButton, LiquidLink, LiquidRange } from "./LiquidControls";
 import React, { useEffect, useState } from "react";
 import {
@@ -19,93 +18,6 @@ import {
   useTransform,
 } from "framer-motion";
 
-export function Workbench() {
-  const [frame, setFrame] = useState(0),
-    [play, setPlay] = useState(false),
-    [overlay, setOverlay] = useState(true);
-  useEffect(() => {
-    if (!play) return;
-    const t = setInterval(() => setFrame((f) => (f + 1) % 301), 100);
-    return () => clearInterval(t);
-  }, [play]);
-  const score = Math.round(18 + 68 * Math.pow(Math.sin(frame / 38), 8));
-  return (
-    <section className="panel">
-      <small>SYNTHETIC FIXTURE</small>
-      <h2>Forensics workbench</h2>
-      <div className="split">
-        <div className="viewport">
-          <svg
-            viewBox="0 0 250 160"
-            role="img"
-            aria-label="Synthetic facial landmark mesh"
-          >
-            <defs>
-              <pattern
-                id="grid"
-                width="12"
-                height="12"
-                patternUnits="userSpaceOnUse"
-              >
-                <path d="M12 0H0V12" fill="none" stroke="#27342c" />
-              </pattern>
-            </defs>
-            <rect width="250" height="160" fill="url(#grid)" />
-            <g
-              transform={"translate(" + Math.sin(frame / 30) * 4 + " 0)"}
-              fill="none"
-              stroke="#83bb91"
-            >
-              <path d="M85 42Q125 5 165 42L158 96 143 124 125 136 105 124 90 96Z M85 42L107 63 125 48 146 63 165 42 M107 63L125 92 146 63 M90 96L107 63 102 104 125 117 149 104 146 63 158 96 M102 104L125 92 149 104 M125 117V136" />
-            </g>
-            {overlay && (
-              <ellipse
-                cx="144"
-                cy="68"
-                rx={score / 5}
-                ry="12"
-                fill="#ff3b5c"
-                opacity={score / 120}
-              />
-            )}
-          </svg>
-        </div>
-        <div>
-          <h3>Frame {String(frame).padStart(3, "0")}</h3>
-          <p>
-            {(frame / 30).toFixed(2)} s · Fixture anomaly score {score}%
-          </p>
-          <div className="bars">
-            {Array.from({ length: 44 }, (_, i) => (
-              <i
-                key={i}
-                style={{
-                  height: 8 + 32 * Math.abs(Math.sin(i * 0.84 + frame / 14)),
-                }}
-              />
-            ))}
-          </div>
-          <label>
-            Frame scrubber
-            <LiquidRange
-              min="0"
-              max="300"
-              value={frame}
-              onChange={(e) => setFrame(+e.target.value)}
-            />
-          </label>
-          <LiquidButton onClick={() => setPlay(!play)}>
-            {play ? "Pause" : "Play"}
-          </LiquidButton>{" "}
-          <LiquidButton onClick={() => setOverlay(!overlay)}>
-            {overlay ? "Hide" : "Show"} heatmap
-          </LiquidButton>
-        </div>
-      </div>
-      <FixtureTree frame={frame} setFrame={setFrame} />
-    </section>
-  );
-}
 export function Simulator() {
   const [rate, setRate] = useState(800),
     accepted = Math.min(3200, rate);
@@ -292,7 +204,6 @@ export function Overview() {
           })}
         </div>
       </section>
-      <Workbench />
       <Simulator />
     </>
   );

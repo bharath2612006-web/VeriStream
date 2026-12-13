@@ -1,5 +1,4 @@
 import React, { type ButtonHTMLAttributes, type AnchorHTMLAttributes } from "react";
-import { GlassLayer } from "./components/liquid-glass/glass-layer";
 
 export function LiquidButton({
   children,
@@ -7,8 +6,7 @@ export function LiquidButton({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button data-glass-host="" className={`liquid-control ${className}`} {...props}>
-      <GlassLayer material="clear" blur={7} />
+    <button className={`liquid-control ${className}`} {...props}>
       <span className="liquid-control-content">{children}</span>
     </button>
   );
@@ -20,8 +18,7 @@ export function LiquidLink({
   ...props
 }: AnchorHTMLAttributes<HTMLAnchorElement>) {
   return (
-    <a data-glass-host="" className={`liquid-control ${className}`} {...props}>
-      <GlassLayer material="clear" blur={7} />
+    <a className={`liquid-control ${className}`} {...props}>
       <span className="liquid-control-content">{children}</span>
     </a>
   );
@@ -29,8 +26,7 @@ export function LiquidLink({
 
 export function LiquidRange(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <span className="liquid-range" data-glass-host="">
-      <GlassLayer material="tinted" blur={3} />
+    <span className="liquid-range">
       <input {...props} type="range" />
     </span>
   );
