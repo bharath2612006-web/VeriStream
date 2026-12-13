@@ -1,3 +1,12 @@
+### Local web preview
+
+With the preview running on port 8766, open the Vite development app at
+`/#engine`. For demo records the browser retrieves the original MP4 and posts
+it via the local Vite proxy. The page displays a temporary video-only label
+at threshold 0.5. No result is written to the catalog. Production uses the
+queue. A replacement preview must preserve the HTTP response fields and
+revalidate its threshold before the label is used.
+
 # Video dataset preparation
 
 From the repository root, run `python ml_engine/ff_manifest.py DATASET_ROOT SPLITS_DIR` to print a CSV index. Use the original YouTube and Deepfakes c23 video directories from FaceForensics++ and its official [train, val, and test split files](https://github.com/ondyari/FaceForensics/tree/master/dataset/splits). Keep the dataset outside Git.

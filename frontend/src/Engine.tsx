@@ -1,5 +1,61 @@
 import React, { useEffect, useState } from "react";
-import { Detail, Job, request } from "./api";
+import { Detail, Job, mediaUrl, request } from "./api";
+
+function ModelResult({record}: {record: Detail}) {
+  const saved = record.result;
+  const local = import.meta.env.DEV && (saved?.is_mock === true || saved?.source === "demo");
+  const [preview, setPreview] = useState<Detail["result"]>(null);
+  const [problem, setProblem] = useState("");
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    if (!local) return;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const timeout = window.setTimeout(() => controller.abort(), 75000);
+    async function run() {
+      const manifest = record.certificate.manifest;
+      if (manifest.media_type !== "video/mp4" || manifest.size > 32 * 1024 * 1024)
+        throw Error("Preview requires an H.264 MP4 up to 32 MiB.");
+      const original = await fetch(mediaUrl(record.id), {signal});
+      if (original.status !== 200) throw Error("Original video unavailable.");
+      const video = await original.blob();
+      if (video.size !== manifest.size) throw Error("Incomplete original video.");
+      const response = await fetch("/local-preview", {
+        method:"POST", signal, body:video, headers:{"Content-Type":"video/mp4"}, credentials:"omit"
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || data?.status !== "completed" || data.is_mock !== false ||
+          !Number.isFinite(data.video_fake_score) || data.video_fake_score < 0 || data.video_fake_score > 1)
+        throw Error(data?.error?.code || "Local model unavailable.");
+      if (!signal.aborted) setPreview(data);
+    }
+    let active = true;
+    run().catch(e => { if (active) setProblem(signal.aborted ? "Analysis timed out." : e.message); })
+      .finally(() => clearTimeout(timeout));
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, [record.id, local, attempt]);
+  const result = local ? preview : saved?.source === "ml_preview" && saved.is_mock === false ? saved : null;
+  const score = result?.video_fake_score;
+  if (problem) return <div role="alert">{problem} <button onClick={() => {setProblem(""); retry(n => n+1);}}>Retry analysis</button></div>;
+  if (score == null) return <p role="status">{local ? "Scoring the original video…" : saved?.description || "Waiting for processing."}</p>;
+  return <div className="ml-output" aria-live="polite">
+    <div className="ml-metrics">
+      <div><h3>Experimental classification <strong>{score >= 0.5 ? "Deepfake" : "Real"}</strong></h3>Based on video only</div>
+      <div><h3>Video score <strong>{score.toFixed(4)} <span>/ 1</span></strong></h3>
+        <div className="ml-scale" aria-hidden="true"><div style={{width: score * 100 + "%"}} /></div>
+        Deepfake threshold ≥ 0.5
+      </div>
+      <div><h3>Audio <strong>{result?.audio_status === "no_track" ? "No track" : result?.audio_status === "present_unanalyzed" ? "Track present" : "Unknown"}</strong></h3>
+        {result?.audio_status === "no_track" ? "No audio to analyze" : "Audio analysis unavailable"}
+      </div>
+    </div>
+    <div className="ml-notes">
+      <b>Experimental result</b> · The score is uncalibrated. V1 incorrectly flagged 9 of 10 real test clips as deepfakes.
+      <div>Model · {result?.model_version}</div>
+      {local && <div>Local preview only. The signed report still shows the demo result.</div>}
+    </div>
+  </div>;
+}
 
 type Samples = {proxy: boolean; audio: boolean | null; frames: {image: string; brightness: number}[]};
 
@@ -37,8 +93,6 @@ export function Engine({initial}: {initial?: string}) {
     }).catch(report);
     return () => { controller.abort(); clearTimeout(timer); };
   }, [id]);
-  const result = record?.result;
-  const score = result?.source === "ml_preview" && !result.is_mock ? result.video_fake_score : null;
   return <section className="panel">
     <small>AKARSH’S VIDEO ENGINE</small>
     <h2>What does the model see?</h2>
@@ -59,8 +113,8 @@ export function Engine({initial}: {initial?: string}) {
       </figure>)}</div>
       <p>Brightness is the average light level in each picture. Check dark or washed-out pictures before relying on visual details.</p>
     </>}
-    {record && <><h3>Experimental model result</h3>
-      <p>{score != null ? "Video score " + score.toFixed(3) + " out of 1. Higher scores indicate more resemblance to edited training clips. This is an uncalibrated research result." : result?.is_mock ? "This upload used the demonstration worker. No trained model score was produced." : result?.description || "Waiting for processing."}</p>
+    {record && <>
+      <ModelResult key={id} record={record} />
       <a className="liquid-control" href={"#provenance/" + id}>Open signed report</a></>}
   </section>;
 }

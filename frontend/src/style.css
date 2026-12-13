@@ -729,13 +729,24 @@ button.liquid-control, a.liquid-control, button.liquid-control:hover, a.liquid-c
 :root { color-scheme: dark; --accent: #eeeeee; }
 body { background: #090909 !important; color: #f4f4f4; }
 .panel { background: #121212 !important; border: 1px solid #323232; }
-button, a.liquid-control { color: #f4f4f4 !important; background-color: #272727; transition: background-color .18s, transform .18s; }
+button { color: #f4f4f4 !important; background-color: #272727; transition: background-color .18s, transform .18s; }
 button:hover, a.liquid-control:hover { background-color: #3b3b3b; transform: translateY(-1px); }
-button:active, button:focus, a.liquid-control:focus { color: #ffffff !important; background-color: #3b3b3b !important; }
+button:active, button:focus { color: #ffffff !important; background-color: #3b3b3b !important; }
 button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #ffffff; outline-offset: 4px; }
 .liquid-control-content { position: relative; z-index: 3; opacity: 1 !important; }
 button:disabled { opacity: .55; }
 .frame-proof summary { cursor: pointer; padding: 16px; color: #eeeeee; }
 .decoded-frame { animation: frame-arrive .2s ease-out; }
+.ml-output { margin: 24px 0 18px; background: #191919; border: 1px solid #393939; border-radius: 16px; color: #c4c4c4; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.ml-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,245px),1fr)); gap: 22px; padding: 22px; }
+.ml-metrics h3 { margin: 0; color: #ccc; font-weight: 600; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.ml-metrics strong { display: block; margin: 8px 0; font-size: 26px; line-height: 1.2; color: white; letter-spacing: -.025em; text-transform: none; font-variant-numeric: tabular-nums; }
+.ml-metrics strong span { color: #aaa; font-size: 16px; }
+.ml-scale { position: relative; background: #494949; height: 6px; border-radius: 6px; margin: 13px 0 9px; }
+.ml-scale div { height: 100%; background: #b4d8ff; border-radius: inherit; }
+.ml-scale::after { content: ""; position: absolute; left: 50%; top: -4px; height: 14px; border-left: 2px solid white; box-shadow: -1px 0 #191919; }
+.ml-notes { border-top: 1px solid #393939; padding: 16px 22px; }
+.ml-notes b { color: #ffcf89; }
+.ml-notes div { margin-top: 5px; }
 @keyframes frame-arrive { from { opacity: .5; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
