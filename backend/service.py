@@ -21,6 +21,7 @@ from sqlalchemy import (
     update,
 )
 from minio import Minio
+from minio.credentials import IamAwsProvider
 from redis import Redis
 
 from . import provenance as p
@@ -28,13 +29,19 @@ from . import provenance as p
 ROOT = Path(os.getenv("STATE_DIR", "data"))
 ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
 MODE = os.getenv("APP_MODE", "demo")
+if MODE == "production" and os.getenv("LOCAL_NO_AUTH", "false").lower() != "false":
+    raise RuntimeError("Production requires authentication")
 if MODE not in {"demo", "production"}:
     raise RuntimeError("Unknown APP_MODE")
-PASSWORD = os.environ["ANALYST_PASSWORD"]
-if len(PASSWORD) < 12:
+PASSWORD = os.getenv("ANALYST_PASSWORD", "")
+if MODE == "demo" and len(PASSWORD) < 12:
     raise RuntimeError("Set an analyst password of at least 12 characters")
 if MODE == "production" and not os.getenv("SIGNING_KEY_FILE"):
     raise RuntimeError("Production requires SIGNING_KEY_FILE")
+if MODE == "production" and not all(os.getenv(k) for k in (
+    "DATABASE_URL", "REDIS_URL", "VERISTREAM_BUCKET", "AWS_REGION", "S3_ENDPOINT"
+)):
+    raise RuntimeError("Production requires a database, worker queue and private S3 bucket")
 engine = create_engine(
     os.getenv("DATABASE_URL", "sqlite:///" + str(ROOT / "catalog.db"))
 )
@@ -72,6 +79,11 @@ versions = Table(
 )
 
 
+accounts = Table("accounts", meta, Column("owner", String(64), primary_key=True))
+ownership = Table("ownership", meta, Column("job", String(32), primary_key=True),
+                  Column("owner", String(64), nullable=False, index=True))
+
+
 def migrate():
     """Upgrade a new or legacy initial catalog without discarding existing rows."""
     with engine.begin() as db:
@@ -82,6 +94,8 @@ def migrate():
         elif engine.dialect.name == "sqlite":
             db.exec_driver_sql("BEGIN IMMEDIATE")
         versions.create(db, checkfirst=True)
+        accounts.create(db, checkfirst=True)
+        ownership.create(db, checkfirst=True)
         current = db.scalar(
             select(versions.c.version).order_by(versions.c.version.desc()).limit(1)
         )
@@ -95,7 +109,11 @@ def migrate():
 migrate()
 key = p.keypair(ROOT)
 queue = Redis.from_url(os.environ["REDIS_URL"]) if os.getenv("REDIS_URL") else None
+bucket = os.getenv("VERISTREAM_BUCKET", "veristream-media")
 store = (
+    Minio(os.environ["S3_ENDPOINT"], credentials=IamAwsProvider(), secure=True,
+          region=os.environ["AWS_REGION"])
+    if MODE == "production" else
     Minio(
         os.environ["S3_ENDPOINT"],
         access_key=os.environ["S3_ACCESS_KEY"],
@@ -105,7 +123,6 @@ store = (
     if os.getenv("S3_ENDPOINT")
     else None
 )
-bucket = "veristream-media"
 
 
 def audit(db, action, job=""):
@@ -131,7 +148,7 @@ def trusted_keys():
 
 def save_media(job, stream, size):
     if store:
-        if not store.bucket_exists(bucket):
+        if MODE == "demo" and not store.bucket_exists(bucket):
             from minio.error import S3Error
 
             try:
@@ -145,6 +162,39 @@ def save_media(job, stream, size):
 
         with (ROOT / job).open("xb") as output:
             shutil.copyfileobj(stream, output)
+
+
+def remove_job(job):
+    from sqlalchemy import delete
+    with engine.begin() as db:
+        if store:
+            store.remove_object(bucket, job)
+        else:
+            (ROOT / job).unlink(missing_ok=True)
+        db.execute(delete(ownership).where(ownership.c.job == job))
+        db.execute(delete(jobs).where(jobs.c.id == job))
+        db.execute(delete(events).where(events.c.job == job))
+
+
+def maintain():
+    import shutil
+    now = time.time()
+    if MODE == "production":
+        for folder in (ROOT / "workspaces").glob("*/incoming/*"):
+            if folder.is_dir() and not folder.is_symlink() and folder.stat().st_mtime < now - 86400:
+                shutil.rmtree(folder)
+    with engine.begin() as db:
+        stale = db.execute(select(jobs.c.id, jobs.c.result).where(
+            jobs.c.status == "inference_queued", jobs.c.created < now - 900))
+        for job, raw in stale.all():
+            result = json.loads(raw or "{}")
+            result.update(inference_status="failed", description="Scoring timed out. No score available.")
+            db.execute(update(jobs).where(jobs.c.id == job, jobs.c.status == "inference_queued")
+                       .values(status="inference_unavailable", result=json.dumps(result)))
+        expired = db.scalars(select(ownership.c.job).join(jobs, ownership.c.job == jobs.c.id)
+                             .where(jobs.c.created < now - 7 * 86400).limit(100)).all()
+    for job in expired:
+        remove_job(job)
 
 
 def process(job):

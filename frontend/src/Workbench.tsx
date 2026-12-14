@@ -117,6 +117,7 @@ export function Workbench() {
               value={selected}
               onChange={(event) => {
                 setSelected(event.target.value);
+                setNote("");
                 setRecord(undefined);
                 setFrame(0);
                 setShownFrame(0);
@@ -196,7 +197,7 @@ export function Workbench() {
                 <label>Note for frame {shownFrame + 1}<textarea value={note} onChange={event => setNote(event.target.value)} placeholder="Describe the visible detail and why it needs review…" /></label>
                 <button type="button" disabled={!note.trim()} onClick={() => { setObservations([...observations, {job: selected, frame: shownFrame, text: note.trim()}]); setNote(""); }}>Save observation</button>
                 <h3>Review report · {record.name}</h3>
-                {observations.filter(item => item.job === selected).map((item, index) => <p key={index}><button type="button" onClick={() => setFrame(item.frame)}>Inspect frame {item.frame + 1}</button> {item.text}</p>)}
+                {observations.filter(item => item.job === selected).map((item, index) => <p key={index}>Frame {item.frame + 1} · {item.text} <button type="button" onClick={() => setFrame(item.frame)}>Inspect</button></p>)}
                 {!observations.some(item => item.job === selected) && <p>No observations saved yet.</p>}
                 <p>This report records human observations. Fingerprint checks establish recorded integrity and do not establish whether a scene is authentic.</p>
                 <button type="button" onClick={() => window.print()}>Print / Save review as PDF</button>

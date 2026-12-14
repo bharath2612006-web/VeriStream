@@ -6,7 +6,7 @@ x-api: &api
   environment:
     STATE_DIR: /state
     APP_MODE: demo
-    LOCAL_NO_AUTH: ${LOCAL_NO_AUTH:-true}
+    LOCAL_NO_AUTH: ${LOCAL_NO_AUTH:-false}
     ML_QUEUE_ENABLED: ${ML_QUEUE_ENABLED:-false}
     VERISTREAM_QUEUE_PREFIX: ${VERISTREAM_QUEUE_PREFIX:-veristream:v1}
     ANALYST_PASSWORD: ${ANALYST_PASSWORD:?set ANALYST_PASSWORD}

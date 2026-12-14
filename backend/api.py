@@ -73,8 +73,27 @@ class Login(BaseModel):
     password: str = Field(max_length=1024)
 
 
-def member(vs_session: str = Cookie(default="")):
-    if os.getenv("LOCAL_NO_AUTH") == "true":
+from contextvars import ContextVar
+
+workspace = ContextVar("workspace", default="local")
+
+
+def owned():
+    if s.MODE == "demo":
+        return True
+    return s.jobs.c.id.in_(select(s.ownership.c.job).where(s.ownership.c.owner == workspace.get()))
+
+
+def upload_root():
+    if s.MODE == "demo":
+        return s.ROOT
+    root = s.ROOT / "workspaces" / workspace.get()
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return root
+
+
+async def member(vs_session: str = Cookie(default="")):
+    if s.MODE == "demo" and os.getenv("LOCAL_NO_AUTH") == "true":
         return "analyst"
     with s.engine.connect() as db:
         expires = db.scalar(
@@ -85,6 +104,11 @@ def member(vs_session: str = Cookie(default="")):
     if not expires or expires < time.time():
         raise HTTPException(401, "Analyst login required")
 
+    if s.MODE == "production":
+        parts = vs_session.split(".")
+        if len(parts) != 3 or parts[0] != "u":
+            raise HTTPException(401, "Sign in again")
+        workspace.set(parts[1])
     return "reviewer" if vs_session.startswith("r.") else "analyst"
 
 
@@ -93,10 +117,26 @@ def analyst(role: str = Depends(member)):
         raise HTTPException(403, "Analysis requires an analyst account")
 
 
+@app.post(api + "/workspaces")
+def create_workspace():
+    if s.MODE != "production":
+        raise HTTPException(404, "Local workspace")
+    key = secrets.token_urlsafe(32)
+    with s.engine.begin() as db:
+        db.execute(insert(s.accounts).values(owner=s.token_hash(key)))
+    return {"key": key}
+
+
 @app.post(api + "/login")
 def login(payload: Login, response: Response):
     reviewer = os.getenv("REVIEWER_PASSWORD", "")
-    if secrets.compare_digest(payload.password.encode(), s.PASSWORD.encode()):
+    if s.MODE == "production":
+        owner = s.token_hash(payload.password)
+        with s.engine.connect() as db:
+            if not db.scalar(select(s.accounts.c.owner).where(s.accounts.c.owner == owner)):
+                raise HTTPException(401, "Invalid workspace key")
+        role = "analyst"
+    elif secrets.compare_digest(payload.password.encode(), s.PASSWORD.encode()):
         role = "analyst"
     elif len(reviewer) >= 12 and secrets.compare_digest(
         payload.password.encode(), reviewer.encode()
@@ -105,6 +145,8 @@ def login(payload: Login, response: Response):
     else:
         raise HTTPException(401, "Invalid credentials")
     token = ("r." if role == "reviewer" else "a.") + secrets.token_urlsafe(32)
+    if s.MODE == "production":
+        token = "u." + owner + "." + secrets.token_urlsafe(32)
     with s.engine.begin() as db:
         db.execute(delete(s.sessions).where(s.sessions.c.expires <= time.time()))
         db.execute(
@@ -182,8 +224,14 @@ def submit(background: BackgroundTasks, media: UploadFile = File(...)):
     }
     cert = p.certificate(s.key, manifest)
     media.file.seek(0)
-    s.save_media(job, media.file, size)
     with s.engine.begin() as db:
+        if s.MODE == "production":
+            owner = workspace.get()
+            db.execute(select(s.accounts).where(s.accounts.c.owner == owner).with_for_update())
+            if db.scalar(select(func.count()).select_from(s.ownership).where(s.ownership.c.owner == owner)) >= 10:
+                raise HTTPException(429, "Remove an upload before adding another (10 maximum)")
+            db.execute(insert(s.ownership).values(job=job, owner=owner))
+        s.save_media(job, media.file, size)
         db.execute(
             insert(s.jobs).values(
                 id=job,
@@ -206,6 +254,7 @@ def listings():
         rows = db.execute(
             select(s.jobs.c.id, s.jobs.c.name, s.jobs.c.status, s.jobs.c.created,
                    s.jobs.c.certificate)
+            .where(owned())
             .order_by(s.jobs.c.created.desc())
             .limit(200)
         ).mappings()
@@ -220,7 +269,7 @@ def listings():
 
 def lookup(job):
     with s.engine.connect() as db:
-        row = db.execute(select(s.jobs).where(s.jobs.c.id == job)).mappings().first()
+        row = db.execute(select(s.jobs).where(s.jobs.c.id == job, owned())).mappings().first()
     if row is None:
         raise HTTPException(404, "Unknown job")
     return row
@@ -238,10 +287,19 @@ def detail(job: str):
     }
 
 
+@app.delete(api + "/jobs/{job}", dependencies=[Depends(analyst)])
+def remove(job: str):
+    if s.MODE != "production":
+        raise HTTPException(403, "Only private workspaces support deletion")
+    lookup(job)
+    s.remove_job(job)
+    return {"removed": True}
+
+
 @app.get(api + "/jobs/{job}/samples", dependencies=[Depends(member)])
 def samples(job: str):
-    from .samples import inspect_video
     manifest = json.loads(lookup(job)["certificate"])["manifest"]
+    from .samples import inspect_video
     if not manifest.get("media_type", "").startswith("video/"):
         raise HTTPException(422, "Choose a video upload.")
     try:
@@ -393,6 +451,7 @@ def audit(offset: int = 0, search: str = ""):
     with s.engine.connect() as db:
         rows = db.execute(
             select(s.events)
+            .where(s.events.c.job.in_(select(s.jobs.c.id).where(owned())) if s.MODE == "production" else True)
             .where(
                 s.events.c.action.contains(search, autoescape=True)
                 | s.events.c.job.contains(search, autoescape=True)
@@ -409,13 +468,13 @@ def monitor():
     with s.engine.connect() as db:
         counts = dict(
             db.execute(
-                select(s.jobs.c.status, func.count()).group_by(s.jobs.c.status)
+                select(s.jobs.c.status, func.count()).where(owned()).group_by(s.jobs.c.status)
             ).all()
         )
     return {
         "mode": s.MODE,
         "jobs_by_status": counts,
-        "storage": "MinIO" if s.store else "Local disk",
+        "storage": "Amazon S3" if s.MODE == "production" else "MinIO" if s.store else "Local disk",
         "worker": (
             (
                 "Redis · online"
@@ -439,19 +498,19 @@ class UploadPlan(BaseModel):
 
 @app.post(api + "/uploads", dependencies=[Depends(analyst)])
 def begin_upload(plan: UploadPlan):
-    return uploads.begin(s.ROOT, plan.name, plan.size)
+    return uploads.begin(upload_root(), plan.name, plan.size)
 
 
 @app.put(api + "/uploads/{upload_id}/{index}", dependencies=[Depends(analyst)])
 def write_part(upload_id: str, index: int, part: UploadFile = File(...)):
-    return uploads.part(uploads.locate(s.ROOT, upload_id), index, part.file, part.size)
+    return uploads.part(uploads.locate(upload_root(), upload_id), index, part.file, part.size)
 
 
 @app.post(api + "/uploads/{upload_id}/finish", dependencies=[Depends(analyst)])
 def finish_upload(upload_id: str, background: BackgroundTasks):
     import shutil
 
-    folder = uploads.locate(s.ROOT, upload_id)
+    folder = uploads.locate(upload_root(), upload_id)
     with uploads.lock(folder / ".lock"):
         done = folder / "done"
         if done.exists():
@@ -497,13 +556,13 @@ def dashboard():
     with s.engine.connect() as db:
         statuses = dict(
             db.execute(
-                select(s.jobs.c.status, func.count()).group_by(s.jobs.c.status)
+                select(s.jobs.c.status, func.count()).where(owned()).group_by(s.jobs.c.status)
             ).all()
         )
         signed = db.scalar(
             select(func.count())
             .select_from(s.jobs)
-            .where(s.jobs.c.certificate.is_not(None))
+            .where(owned(), s.jobs.c.certificate.is_not(None))
         )
     return {
         "total": sum(statuses.values()),

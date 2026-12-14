@@ -16,6 +16,40 @@ client = TestClient(app)
 V = "/api/v1"
 
 
+def test_private_workspaces(monkeypatch):
+    monkeypatch.setattr(s, "MODE", "production")
+    monkeypatch.delenv("LOCAL_NO_AUTH", raising=False)
+    a, b = [TestClient(app, base_url="https://testserver") for _ in range(2)]
+    for user in (a, b):
+        key = user.post(V + "/workspaces", json={}).json()["key"]
+        assert user.post(V + "/login", json={"password": key}).status_code == 200
+    job = a.post(V + "/jobs", files={"media": ("clip.wav", b"RIFF0000WAVE" + bytes(64))}).json()["id"]
+    path = V + "/jobs/" + job
+    assert a.get(path).status_code == 200
+    assert b.get(V + "/jobs").json() == []
+    assert b.get(V + "/dashboard").json()["total"] == 0
+    assert b.get(V + "/audit").json() == []
+    for suffix in ("", "/media", "/samples", "/proof/0", "/frames/0/image"):
+        assert b.get(path + suffix).status_code == 404
+    assert b.delete(path).status_code == 404
+    assert a.delete(path).status_code == 200
+    assert a.get(path).status_code == 404
+
+
+def test_timeout_and_retention():
+    from sqlalchemy import insert
+    import time
+    with s.engine.begin() as db:
+        for name, age in [("expired-test", 8 * 86400), ("timeout-test", 1200)]:
+            db.execute(insert(s.jobs).values(id=name, created=time.time()-age, status="inference_queued"))
+            db.execute(insert(s.ownership).values(job=name, owner="fixture"))
+    s.maintain()
+    with s.engine.connect() as db:
+        assert db.scalar(s.jobs.select().where(s.jobs.c.id == "expired-test")) is None
+        assert db.execute(s.jobs.select().where(s.jobs.c.id == "timeout-test")).one().status == "inference_unavailable"
+    s.remove_job("timeout-test")
+
+
 def test_merkle_odd_leaves():
     _, leaves, _ = p.inspect_stream(io.BytesIO(b"x" * (2 * p.BLOCK + 1)))
     for i, leaf in enumerate(leaves):
