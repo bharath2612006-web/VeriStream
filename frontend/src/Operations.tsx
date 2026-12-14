@@ -24,6 +24,9 @@ function useLoad<T>(path: string, version = 0) {
   return { data, error };
 }
 export function Login({ done }: { done: (role: string) => void }) {
+  const [privateMode, setPrivate] = useState(false);
+  const [key, issued] = useState("");
+  useEffect(() => { request<{mode:string}>("/health").then(r => setPrivate(r.mode === "production")).catch(() => fail("Service unavailable")); }, []);
   const [password, set] = useState(""),
     [error, fail] = useState("");
   return (
@@ -46,7 +49,7 @@ export function Login({ done }: { done: (role: string) => void }) {
       <small>ANALYST ACCESS</small>
       <h2>Sign in to the workspace</h2>
       <label>
-        Analyst password
+        {privateMode ? "Private workspace key" : "Analyst password"}
         <input
           required
           type="password"
@@ -56,6 +59,13 @@ export function Login({ done }: { done: (role: string) => void }) {
         />
       </label>
       <LiquidButton className="primary">Sign in</LiquidButton>
+      {privateMode && !key && <LiquidButton type="button" onClick={async () => {
+        try {
+          const account = await request<{key:string}>("/workspaces", {method:"POST", body:"{}"});
+          issued(account.key); set(account.key);
+        } catch (e) { fail(String(e)); }
+      }}>Create private workspace</LiquidButton>}
+      {key && <p>Save this secret key in your password manager before signing in. It cannot be recovered. <code>{key}</code></p>}
       <p role="alert">{error}</p>
     </form>
   );
@@ -168,6 +178,7 @@ function FrameProof({ id, count }: { id: string; count: number }) {
   );
 }
 export function RecordView({ id }: { id: string }) {
+  const {data: session} = useLoad<{mode:string}>("/session");
   const [v, refresh] = useState(0),
     [i, set] = useState(0);
   const { data: d, error } = useLoad<Detail>("/jobs/" + id, v),
@@ -184,6 +195,11 @@ export function RecordView({ id }: { id: string }) {
     <section className="panel">
       <small>PROVENANCE RECORD</small>
       <h2>{d.name}</h2>
+      {session?.mode === "production" && <p>Uploads expire after seven days. <LiquidButton onClick={async () => {
+        if (!confirm("Permanently delete this upload and its report?")) return;
+        try { await request("/jobs/" + id, {method:"DELETE"}); location.hash = "provenance"; }
+        catch (e) { alert(String(e)); }
+      }}>Delete upload</LiquidButton></p>}
       {d.certificate.manifest.media_type?.startsWith("video/") && <a className="liquid-control" href={"#engine/" + id}>Inspect video in ML Engine →</a>}
       <article className="readable-report">
         <h3>Digital signature report</h3>
@@ -295,12 +311,12 @@ export function Verify() {
           type="file"
           required
           accept=".json"
-          onChange={(e) => set(e.target.files?.[0])}
+          onChange={(e) => {show(""); set(e.target.files?.[0]);}}
         />
       </label>
       <label>
         Media for integrity check (optional)
-        <input type="file" onChange={(e) => file(e.target.files?.[0])} />
+        <input type="file" onChange={(e) => {show(""); file(e.target.files?.[0]);}} />
       </label>
       <LiquidButton className="primary">Verify signature</LiquidButton>
       <p role="status">{message}</p>

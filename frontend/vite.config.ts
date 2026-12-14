@@ -4,5 +4,14 @@ import { fileURLToPath, URL } from "node:url";
 export default defineConfig({
   plugins: [tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  server: { proxy: { "/api": "http://127.0.0.1:8000" } },
+  server: { proxy: {
+    "/api": "http://127.0.0.1:8000",
+    "^/local-preview$": {
+      target: "http://127.0.0.1:8766", changeOrigin: true,
+      rewrite: () => "/analyze",
+      configure(proxy) {
+        proxy.on("proxyReq", req => req.removeHeader("cookie"));
+      },
+    },
+  } },
 });

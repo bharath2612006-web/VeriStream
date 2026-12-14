@@ -39,8 +39,10 @@ The platform can hand MP4 jobs to the v1 Redis Streams adapter. The preview API 
 - [Implementation status](docs/TASKS.md) and [development log](docs/DEVELOPMENT_LOG.md)
 - [Collaboration rules](AGENTS.md)
 
-Local Compose binds the website to 127.0.0.1 and defaults LOCAL_NO_AUTH=true for password-free local review. Set LOCAL_NO_AUTH=false before exposing the application outside this computer. Frame fingerprints establish recorded integrity; they are not manipulation predictions.
+Local Compose binds to loopback and requires login by default. Only use LOCAL_NO_AUTH=true for isolated local demonstrations. Production rejects this setting. Production workspaces use a unique secret key, allow ten stored uploads and expire uploads after seven days through the worker. Keep the key private. Frame fingerprints establish recorded integrity.
 
 ## Inspect a video
+
+For AWS staging, use a separate production database and queue. Set APP_MODE=production, LOCAL_NO_AUTH=false, DATABASE_URL, REDIS_URL, AWS_REGION, VERISTREAM_BUCKET, S3_ENDPOINT (regional hostname), and SIGNING_KEY_FILE (mounted Ed25519 key) on the API and worker. Use HTTPS, private networking and IAM roles. Both services need the same signing key and persistent state. Run the worker for expiry. The local Compose stack and Vite preview proxy are for development only. The storage template in infrastructure/media.yaml does not deploy an application. Keep scoring disabled until the model service is validated.
 
 Run `docker compose up -d --build` with your local environment configured. Open http://localhost:8080/#engine and select a video. The page runs Akarsh’s four-frame decoder and shows brightness for each sample. A labeled conversion covers up to 60 seconds for incompatible files. Scoring requires the separate trained preview and ML queue. Sampling alone cannot identify edits.

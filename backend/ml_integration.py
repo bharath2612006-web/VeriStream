@@ -23,7 +23,7 @@ def request_for(job, manifest):
         "job_id": job,
         "media_id": job,
         "media_type": "video",
-        "storage_bucket": "veristream-media",
+        "storage_bucket": os.getenv("VERISTREAM_BUCKET", "veristream-media"),
         "object_key": job,
         "analysis_options": {
             "video_detection": True,
@@ -176,7 +176,6 @@ def consume_results(block_ms=25):
             except (KeyError, TypeError, ValueError, json.JSONDecodeError):
                 # Invalid result messages are acknowledged to avoid poisoning the group.
                 pass
-            finally:
-                s.queue.xack(RESULTS_STREAM, RESULT_GROUP, message_id)
-                handled += 1
+            s.queue.xack(RESULTS_STREAM, RESULT_GROUP, message_id)
+            handled += 1
     return handled

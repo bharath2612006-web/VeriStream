@@ -100,10 +100,10 @@ function App() {
             <Overview />
           ) : page === "verify" ? (
             <Verify />
-          ) : page === "workbench" ? (
-            <Workbench />
           ) : !auth ? (
             <Login done={login} />
+          ) : page === "workbench" ? (
+            <Workbench />
           ) : page === "analysis" ? (
             auth === "reviewer" ? (
               <p>
