@@ -4,7 +4,7 @@ import { Detail, Job, mediaUrl, request } from "./api";
 function ModelResult({record}: {record: Detail}) {
   const saved = record.result;
   const local = import.meta.env.DEV && (saved?.is_mock === true || saved?.source === "demo");
-  const [preview, setPreview] = useState<Detail["result"]>(null);
+  const [preview, setPreview] = useState<(NonNullable<Detail["result"]> & {revision?: string}) | null>(null);
   const [problem, setProblem] = useState("");
   const [attempt, retry] = useState(0);
   useEffect(() => {
@@ -27,7 +27,7 @@ function ModelResult({record}: {record: Detail}) {
       if (!response.ok || data?.status !== "completed" || data.is_mock !== false ||
           !Number.isFinite(data.video_fake_score) || data.video_fake_score < 0 || data.video_fake_score > 1)
         throw Error(data?.error?.code || "Local model unavailable.");
-      if (!signal.aborted) setPreview(data);
+      if (!signal.aborted) setPreview({...data, revision: response.headers.get("X-VeriStream-Checkpoint")});
     }
     let active = true;
     run().catch(e => { if (active) setProblem(signal.aborted ? "Analysis timed out." : e.message); })
@@ -35,22 +35,27 @@ function ModelResult({record}: {record: Detail}) {
     return () => { active = false; clearTimeout(timeout); controller.abort(); };
   }, [record.id, local, attempt]);
   const result = local ? preview : saved?.source === "ml_preview" && saved.is_mock === false ? saved : null;
+  const phase22 = local && preview?.revision === "phase22-epoch3";
+  const threshold = phase22 ? 0.48 : 0.5;
   const score = result?.video_fake_score;
   if (problem) return <div role="alert">{problem} <button onClick={() => {setProblem(""); retry(n => n+1);}}>Retry analysis</button></div>;
   if (score == null) return <p role="status">{local ? "Scoring the original video…" : saved?.description || "Waiting for processing."}</p>;
   return <div className="ml-output" aria-live="polite">
     <div className="ml-metrics">
-      <div><h3>Experimental classification <strong>{score >= 0.5 ? "Deepfake" : "Real"}</strong></h3>Based on video only</div>
+      <div><h3>Experimental classification <strong>{score >= threshold ? "Deepfake" : "Real"}</strong></h3>Based on video only</div>
       <div><h3>Video score <strong>{score.toFixed(4)} <span>/ 1</span></strong></h3>
         <div className="ml-scale" aria-hidden="true"><div style={{width: score * 100 + "%"}} /></div>
-        Deepfake threshold ≥ 0.5
+        Deepfake threshold ≥ {threshold}
       </div>
       <div><h3>Audio <strong>{result?.audio_status === "no_track" ? "No track" : result?.audio_status === "present_unanalyzed" ? "Track present" : "Unknown"}</strong></h3>
         {result?.audio_status === "no_track" ? "No audio to analyze" : "Audio analysis unavailable"}
       </div>
     </div>
     <div className="ml-notes">
-      <b>Experimental result</b> · The score is uncalibrated. V1 incorrectly flagged 9 of 10 real test clips as deepfakes.
+      <b>Experimental result</b> · The score is uncalibrated.
+      {phase22 && <div>Phase 2.2 · Epoch 3 · Eight video frames. Each uses the largest detected face or the full frame if no face is found. On FaceForensics++, this model flagged 29 of 140 originals and missed 48 of 560 edits.</div>}
+      {local && preview?.revision === "phase1-epoch6" && <div>Phase 1 · Epoch 6 · 75% accuracy on 280 FaceForensics++ test clips. Missed 43 of 140 edits and flagged 27 of 140 originals.</div>}
+      {local && preview?.revision === "local-pilot" && <div>Local pilot · Flagged 9 of 10 real test clips as deepfakes.</div>}
       <div>Model · {result?.model_version}</div>
       {local && <div>Local preview only. The signed report still shows the demo result.</div>}
     </div>
@@ -95,8 +100,8 @@ export function Engine({initial}: {initial?: string}) {
   }, [id]);
   return <section className="panel">
     <small>AKARSH’S VIDEO ENGINE</small>
-    <h2>What does the model see?</h2>
-    <p>Check whether the four selected pictures capture the event you care about. A short edit between them can go unseen.</p>
+    <h2>Video analysis</h2>
+    <p>These four preview images are for visual review. A short edit between them can go unseen.</p>
     <a className="liquid-control" href="#analysis">Upload a video</a>
     {jobs.length > 0 && <label>Choose an upload<select value={id} onChange={e => {
       choose(e.target.value); show(undefined); update(undefined); fail("");
@@ -105,7 +110,7 @@ export function Engine({initial}: {initial?: string}) {
     {error && <p role="alert">{error}</p>}
     {id && !samples && !error && <p role="status">Decoding the video and selecting four pictures…</p>}
     {samples && <>
-      <h3>Four samples from the video</h3>
+      <h3>Preview frames</h3>
       <p>{samples.proxy ? "The original was outside the preview limits. These pictures come from a resized copy covering up to the first 60 seconds. No score is calculated from this copy." : "The engine decoded the original upload. " + (samples.audio ? "An audio track is present." : "No audio track was found.")}</p>
       <div className="sample-grid">{samples.frames.map((f,i) => <figure key={i}>
         <img src={"data:image/jpeg;base64," + f.image} alt={"Video sample " + (i+1)} />
