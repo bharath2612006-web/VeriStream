@@ -52,3 +52,7 @@ coverage/
 *.pth
 test-results/
 playwright-report/
+
+# Downloaded model weights (fetched by frontend/scripts/fetch-model.sh)
+frontend/public/model/
+frontend/scripts/*-tmp.mjs

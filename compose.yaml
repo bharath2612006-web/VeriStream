@@ -1,103 +1,11 @@
-name: veristream_dev
-x-api: &api
-  build:
-    context: .
-    dockerfile: backend/Dockerfile
-  environment:
-    STATE_DIR: /state
-    APP_MODE: demo
-    LOCAL_NO_AUTH: ${LOCAL_NO_AUTH:-false}
-    ML_QUEUE_ENABLED: ${ML_QUEUE_ENABLED:-false}
-    VERISTREAM_QUEUE_PREFIX: ${VERISTREAM_QUEUE_PREFIX:-veristream:v1}
-    ANALYST_PASSWORD: ${ANALYST_PASSWORD:?set ANALYST_PASSWORD}
-    REVIEWER_PASSWORD: ${REVIEWER_PASSWORD:-}
-    DATABASE_URL: postgresql+psycopg://veristream:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db/veristream
-    REDIS_URL: redis://redis:6379/0
-    S3_ENDPOINT: minio:9000
-    S3_ACCESS_KEY: veristream
-    S3_SECRET_KEY: ${MINIO_PASSWORD:?set MINIO_PASSWORD}
-    S3_TLS: "false"
-  volumes: [state:/state]
-  restart: unless-stopped
 services:
-  db:
-    image: pgvector/pgvector:pg16
-    environment:
-      POSTGRES_USER: veristream
-      POSTGRES_DB: veristream
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    volumes:
-      - db:/var/lib/postgresql/data
-      - ./infrastructure/init.sql:/docker-entrypoint-initdb.d/01-vector.sql:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U veristream"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-  redis:
-    image: redis:7-alpine
-  minio:
-    build:
-      context: infrastructure
-      dockerfile: minio.Dockerfile
-    command: server /data
-    environment:
-      MINIO_ROOT_USER: veristream
-      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD}
-    volumes: [media:/data]
-  api:
-    <<: *api
-    depends_on:
-      db: {condition: service_healthy}
-      minio: {condition: service_started}
-      redis: {condition: service_started}
+  veristream:
+    build: .
+    ports: ["127.0.0.1:8080:8000"]
+    volumes: [state:/state]
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
-      interval: 10s
-      timeout: 4s
-      retries: 10
-  worker:
-    <<: *api
-    command: ["python","-m","backend.worker"]
-    depends_on:
-      api: {condition: service_healthy}
-  ml-worker:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-    command: ["python", "ml_engine/queue_worker.py"]
-    environment:
-      VERISTREAM_REDIS_URL: redis://redis:6379/0
-      VERISTREAM_S3_ENDPOINT: http://minio:9000
-      VERISTREAM_BUCKET: veristream-media
-      VERISTREAM_PREVIEW_URL: ${VERISTREAM_PREVIEW_URL:-http://host.docker.internal:8766/analyze}
-      VERISTREAM_QUEUE_PREFIX: ${VERISTREAM_QUEUE_PREFIX:-veristream:v1}
-      AWS_ACCESS_KEY_ID: veristream
-      AWS_SECRET_ACCESS_KEY: ${MINIO_PASSWORD:?set MINIO_PASSWORD}
-    depends_on:
-      redis: {condition: service_started}
-      minio: {condition: service_started}
-    profiles: [ml]
-  web:
-    build:
-      context: .
-      dockerfile: infrastructure/Dockerfile
-    ports: ["127.0.0.1:8080:8080"]
-    depends_on:
-      api: {condition: service_healthy}
-  prometheus:
-    image: prom/prometheus:v3.5.0
-    volumes:
-      - ./infrastructure/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-  grafana:
-    image: grafana/grafana:12.1.0
-    environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?set GRAFANA_PASSWORD}
-    volumes:
-      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
-    ports: ["127.0.0.1:3000:3000"]
+      interval: 15s
 volumes:
-  state: {}
-  db: {}
-  media: {}
+  state:
