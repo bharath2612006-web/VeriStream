@@ -10,5 +10,7 @@
   },
   "assets": {
     "directory": "./frontend/dist"
-  }
+  },
+  // Workers Builds runs `wrangler preview` for non-production branches, which requires this block.
+  "previews": {}
 }
