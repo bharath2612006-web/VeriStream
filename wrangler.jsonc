@@ -1,0 +1,10 @@
+{
+  // Cloudflare Workers static-assets deploy (free plan). No Worker script: Cloudflare serves
+  // frontend/dist directly, so /api/v1/health is a 404 and the app uses its in-browser log.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "veristream",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./frontend/dist"
+  }
+}

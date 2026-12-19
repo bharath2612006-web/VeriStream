@@ -44,16 +44,14 @@ Open http://127.0.0.1:8000. The header shows **Server log** when the app talks t
 
 With Docker: `docker compose up --build`, then open http://127.0.0.1:8080.
 
-**Cloudflare Pages (free plan):** in the Cloudflare dashboard go to *Workers & Pages → Create → Pages → Connect to Git*, pick this repository and use these build settings:
+**Cloudflare Workers (free plan):** in the Cloudflare dashboard go to *Workers & Pages → Create → Import a repository*, pick this repository, keep the root directory empty and set:
 
 | Setting | Value |
 |---|---|
-| Framework preset | None |
-| Root directory | `frontend` |
-| Build command | `sh scripts/fetch-model.sh && npm run build` |
-| Build output directory | `dist` |
+| Build command | `cd frontend && npm ci && sh scripts/fetch-model.sh && npm run build` |
+| Deploy command | `npx wrangler deploy` |
 
-Cloudflare installs the npm packages itself, `scripts/fetch-model.sh` downloads the model weights during the build, `frontend/.nvmrc` pins Node 22 and `public/_headers` caches the model and assets. Pages serves static files only, so the deployed app uses the in-browser log; run the FastAPI server locally or with Docker to show the server log.
+`wrangler.jsonc` deploys `frontend/dist` as static assets (no Worker script), `scripts/fetch-model.sh` downloads the model weights during the build, `frontend/.nvmrc` pins Node 22 and `public/_headers` caches the model and assets. Only static files are served, so the deployed app uses the in-browser log; run the FastAPI server locally or with Docker to show the server log.
 
 **Static hosting** (no API): `npm run build` and upload `frontend/dist/`. The app falls back to the in-browser log. For hosts that only serve text files, run `node scripts/static-model.mjs` after the build to store the weight shards as base64 text.
 
