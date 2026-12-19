@@ -43,7 +43,7 @@
 ```
 exact SHA-256 match in log?           ── yes ─► check crypto ─► "Authentic original"
         │ no
-nearest neighbour: cosine ≥ 0.80
+nearest neighbour: cosine ≥ 0.65
 or pHash distance ≤ 10 bits?          ── no ──► "No content credential found"
         │ yes
 signature, commitments, STH, inclusion, consistency all valid?  ── no ─► "Credential failed verification"

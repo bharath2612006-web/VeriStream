@@ -120,7 +120,7 @@ const toHexLeaf = (r: LedgerRecord) => {
 };
 
 /** Thresholds chosen from the robustness lab (see docs/MACHINE_LEARNING.md). */
-export const MATCH_COSINE = 0.8;
+export const MATCH_COSINE = 0.65;
 export const MATCH_HAMMING = 10;
 
 export type VerdictKind = "original" | "reencoded" | "modified" | "unknown" | "invalid";

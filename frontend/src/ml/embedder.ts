@@ -30,7 +30,7 @@ export async function loadModel(onProgress?: (f: number) => void): Promise<Graph
       }
       await tf.ready();
       backendName = tf.getBackend();
-      return loadGraphModel(modelUrl(), { onProgress });
+      return loadGraphModel(await fetchArtifacts(onProgress));
     })();
     model.catch(() => (model = null));
   }
@@ -38,6 +38,46 @@ export async function loadModel(onProgress?: (f: number) => void): Promise<Graph
 }
 
 export const backend = () => backendName;
+
+/**
+ * Fetch model.json and its weight shards ourselves, so progress is real and so a host that cannot
+ * serve binary files can serve the shards base64-encoded (*.b64.txt) instead.
+ */
+async function fetchArtifacts(onProgress?: (f: number) => void) {
+  const url = modelUrl();
+  const manifest = await (await fetch(url)).json();
+  const groups = manifest.weightsManifest as { paths: string[]; weights: unknown[] }[];
+  const paths = groups.flatMap((g) => g.paths);
+  const parts: Uint8Array[] = [];
+  let done = 0;
+  for (const p of paths) {
+    const res = await fetch(new URL(p, url).toString());
+    if (!res.ok) throw new Error(`Model shard ${p}: ${res.status}`);
+    let bytes: Uint8Array;
+    if (p.endsWith(".txt")) {
+      const bin = atob((await res.text()).trim());
+      bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    } else bytes = new Uint8Array(await res.arrayBuffer());
+    parts.push(bytes);
+    onProgress?.(++done / paths.length);
+  }
+  const total = parts.reduce((a, b) => a + b.length, 0);
+  const weightData = new Uint8Array(total);
+  let o = 0;
+  for (const b of parts) {
+    weightData.set(b, o);
+    o += b.length;
+  }
+  return tf.io.fromMemory({
+    modelTopology: manifest.modelTopology,
+    weightSpecs: groups.flatMap((g) => g.weights) as tf.io.WeightsManifestEntry[],
+    weightData: weightData.buffer,
+    format: manifest.format,
+    generatedBy: manifest.generatedBy,
+    convertedBy: manifest.convertedBy,
+  });
+}
 
 export interface Embedding {
   vector: Float32Array; // L2 normalised

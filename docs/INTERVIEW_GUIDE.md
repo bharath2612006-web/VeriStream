@@ -68,7 +68,7 @@ Key theft lets an attacker sign as the publisher. Mitigations: hardware keys (se
 ## Deep dive: machine learning
 
 **Q: Why not just compare hashes?**
-SHA-256 has the avalanche property: one changed bit flips about half the output bits. Re-saving a JPEG changes many bits, so a cryptographic hash only matches identical files. In the Model lab, SHA-256 matches 0% of edited copies.
+SHA-256 has the avalanche property: one changed bit flips about half the output bits. Re-saving a JPEG changes many bits, so a cryptographic hash only matches identical files. In the Model lab, SHA-256 matches 0% of edited copies, pHash retrieves the right original for most but fails on mirrors (1 of 6) and crops (4 of 6), and the CNN retrieves 60 of 60.
 
 **Q: What is a perceptual hash and where does it fail?**
 Shrink to 32×32 grey, take the DCT, keep the 8×8 lowest frequencies, threshold at the median: 64 bits describing coarse structure. Survives compression and resizing. Fails on crops, rotations and mirroring, because those shift every frequency coefficient. The lab table shows this per transformation.
@@ -82,8 +82,8 @@ Expand channels with 1×1 conv (×6), 3×3 depthwise conv per channel (cheap spa
 **Q: Why cosine similarity? Why normalise?**
 After L2 normalisation, cosine similarity is a dot product, and it ignores overall activation magnitude (which varies with contrast and brightness). It's also what ANN indexes optimise.
 
-**Q: How did you pick the 0.80 threshold?**
-From the score distributions in the lab: same-image pairs cluster high, different-image pairs low; 0.80 sits in the gap. A match is only a candidate: the signature and tile comparison then decide, so a false candidate becomes "modified", never "authentic". In production I'd calibrate on a large near-duplicate benchmark for a target false-match rate.
+**Q: How did you pick the 0.65 threshold?**
+From the score distributions in the lab. In one run, edited copies of the same image scored 0.60–1.0 (most above 0.85; mirrored and screenshot copies were lowest), while the highest score between two different images was 0.42. 0.65 sits in that gap, closer to the positives, and the pHash rule (≤ 10 bits) catches recompressed copies the CNN scores lower. It is a recall-leaning choice on purpose. A match is only a candidate: the signature and tile comparison then decide, so a false candidate becomes "modified", never "authentic". In production I'd calibrate on a large near-duplicate benchmark for a target false-match rate.
 
 **Q: What are ROC and AUC?**
 For every threshold, plot true-positive rate against false-positive rate. AUC is the probability that a random positive pair scores higher than a random negative pair. 0.5 is chance, 1.0 is perfect. It's threshold-independent, which is why it's the headline metric.
@@ -110,7 +110,7 @@ Small training subsets, one manipulation method, and the fundamental issue: clas
 
 ## Questions to expect, quick answers
 
-- *Could someone screenshot and crop to evade?* The lab shows the CNN still matches 75% crops and screenshots with borders. A very tight crop of a small region would fall below threshold: that's a known limit.
+- *Could someone screenshot and crop to evade?* The lab shows the CNN retrieved the right original for 100% of 75% crops and bordered screenshots in our run. A very tight crop of a small region would fall below threshold: that's a known limit.
 - *What about AI-generated images?* An AI image has no credential, so it verifies as "no credential found". Generators that sign their outputs (C2PA from OpenAI, Adobe Firefly) could log them too, and the verdict would say who generated it.
 - *Is the timestamp trustworthy?* The log assigns it and it's inside the signed leaf; ordering is fixed by the tree. A stronger design adds RFC 3161 timestamping or witness cosignatures.
 - *Why not a blockchain?* We need append-only and publicly verifiable, not decentralised consensus. A Merkle log with witnesses gives the same tamper evidence at a fraction of the cost and complexity; this is the conclusion Certificate Transparency and Sigstore reached.

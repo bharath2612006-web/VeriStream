@@ -44,6 +44,8 @@ Open http://127.0.0.1:8000. The header shows **Server log** when the app talks t
 
 With Docker: `docker compose up --build`, then open http://127.0.0.1:8080.
 
+**Static hosting** (no API): `npm run build` and upload `frontend/dist/`. The app falls back to the in-browser log. For hosts that only serve text files, run `node scripts/static-model.mjs` after the build to store the weight shards as base64 text.
+
 ## Tests
 
 ```sh

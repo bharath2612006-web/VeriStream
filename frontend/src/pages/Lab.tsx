@@ -64,7 +64,7 @@ export default function LabPage() {
             </p>
           </div>
           <div className="card">
-            <h3>Run the evaluation</h3>
+            <h3>Live evaluation</h3>
             <p className="muted small" style={{ marginTop: 6 }}>
               6 source images × {TRANSFORMS.length} edits = {6 * TRANSFORMS.length} variants, each compared with every original. Uses {MODEL_NAME} in this tab (about 30
               seconds).
@@ -282,7 +282,7 @@ function Strip({ pairs, kind, threshold }: { pairs: Pair[]; kind: "cos" | "ham";
     <div ref={ref}>
       <svg className="chart" width={w} height={h} role="img" aria-label={kind === "cos" ? "Cosine similarity distribution" : "pHash similarity distribution"}>
         <text x={0} y={22} style={{ fill: "var(--ink)", fontWeight: 700 }}>{kind === "cos" ? "CNN cosine" : "pHash bits equal"}</text>
-        <text x={0} y={38}>{kind === "cos" ? "−1 … 1" : "share of 64 bits"}</text>
+        <text x={0} y={38}>{kind === "cos" ? "0 to 1 shown" : "share of 64 bits"}</text>
         <line className="axis" x1={m.l} x2={w - m.r} y1={50} y2={50} />
         {[lo, (lo + 1) / 2, 1].map((t) => (
           <text key={t} x={x(t)} y={h - 4} textAnchor="middle">{t.toFixed(2)}</text>
