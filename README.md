@@ -44,7 +44,16 @@ Open http://127.0.0.1:8000. The header shows **Server log** when the app talks t
 
 With Docker: `docker compose up --build`, then open http://127.0.0.1:8080.
 
-**Vercel (free Hobby plan):** import the repository at vercel.com/new and keep the defaults. `vercel.json` installs `frontend/`, downloads the model weights during the build and serves `frontend/dist/`. Vercel has no long-running Python server or disk for SQLite, so the deployed app uses the in-browser log; run the FastAPI server locally or with Docker to show the server log.
+**Cloudflare Pages (free plan):** in the Cloudflare dashboard go to *Workers & Pages → Create → Pages → Connect to Git*, pick this repository and use these build settings:
+
+| Setting | Value |
+|---|---|
+| Framework preset | None |
+| Root directory | `frontend` |
+| Build command | `sh scripts/fetch-model.sh && npm run build` |
+| Build output directory | `dist` |
+
+Cloudflare installs the npm packages itself, `scripts/fetch-model.sh` downloads the model weights during the build, `frontend/.nvmrc` pins Node 22 and `public/_headers` caches the model and assets. Pages serves static files only, so the deployed app uses the in-browser log; run the FastAPI server locally or with Docker to show the server log.
 
 **Static hosting** (no API): `npm run build` and upload `frontend/dist/`. The app falls back to the in-browser log. For hosts that only serve text files, run `node scripts/static-model.mjs` after the build to store the weight shards as base64 text.
 
