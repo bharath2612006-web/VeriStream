@@ -44,6 +44,8 @@ Open http://127.0.0.1:8000. The header shows **Server log** when the app talks t
 
 With Docker: `docker compose up --build`, then open http://127.0.0.1:8080.
 
+**Cloudflare Workers (free plan):** in the Cloudflare dashboard go to *Workers & Pages → Create → Import a repository*, pick this repository and keep the default settings (deploy command `npx wrangler deploy`, empty root directory). `wrangler.jsonc` runs the build itself (`npm ci`, `scripts/fetch-model.sh` for the model weights, `npm run build`) and deploys `frontend/dist` as static assets with no Worker script. `frontend/.nvmrc` pins Node 22 and `public/_headers` caches the model and assets. Only static files are served, so the deployed app uses the in-browser log; run the FastAPI server locally or with Docker to show the server log.
+
 **Static hosting** (no API): `npm run build` and upload `frontend/dist/`. The app falls back to the in-browser log. For hosts that only serve text files, run `node scripts/static-model.mjs` after the build to store the weight shards as base64 text.
 
 ## Tests
