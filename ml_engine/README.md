@@ -1,3 +1,16 @@
+## Phase 2.4 video service handoff
+
+This service runs separately from the v2 image credentials app. The legacy video UI and Vite proxy are only available on codex/phase24-preview. No v2 backend route or queue schema change is included. Keep video uploads opt-in and separate from image verification.
+
+Use Python 3.11+ with torch, torchvision, PyAV (av), opencv-python-headless, FastAPI and uvicorn. Obtain phase22-selected.pt and yunet.onnx privately from Akarsh. The service checks both against the SHA-256 values in v1_preview.py. Set VERISTREAM_CHECKPOINT and VERISTREAM_YUNET to absolute file paths, or place both in artifacts/ffpp outside version control. Run from the repository root.
+
+```sh
+python ml_engine/v1_preview.py
+curl -i -H "Content-Type: video/mp4" --data-binary @sample.mp4 http://127.0.0.1:8766/analyze
+```
+
+Send raw bytes to POST /analyze on loopback. The existing v1 JSON envelope returns video_fake_score, the same combined_fake_score, null prediction and audio_fake_score, and audio_status. A 422 video_unreadable response has null scores. See contracts_draft/README.md for the Redis adapter. The X-VeriStream-Checkpoint response header identifies phase22-epoch3. The legacy model_version field alone cannot identify this revision. Preserve the revision when designing backend storage. The existing queue envelope does not carry it. Coordinate contract changes before using a revision-specific cutoff in stored reports.
+
 ### Local web preview
 
 With the preview running on port 8766, open the Vite development app at
@@ -191,3 +204,13 @@ scores matched the saved evaluation predictions. A threshold chosen to maximize
 validation accuracy (ties favor fewer false positives, then proximity to 0.5)
 was 0.52585. At that threshold the same test clips yielded 2 false positives
 and 2 detected edits, still 50% accuracy.
+
+## Phase 2.4 local web preview
+
+From the repo root run `python ml_engine/v1_preview.py` with torch, torchvision, PyAV, opencv-python-headless, FastAPI and uvicorn installed. The default port is 8766. The default files are artifacts/ffpp/phase22-selected.pt (Kaggle Phase 2.2 Version 2 selected.pt) and artifacts/ffpp/yunet.onnx. Override via VERISTREAM_CHECKPOINT and VERISTREAM_YUNET. Both hashes are checked on startup. Unset any Phase 1 override before trying the new default. Explicit legacy checkpoint settings keep their four-frame path.
+
+Run the standard backend and Vite dev server. Open /#engine after signing in. For demo records the browser sends the original through /local-preview. The phase22-epoch3 revision selects the experimental 0.48 cutoff. The signed demo report and the v1 queue schema are unchanged. Persisted queue results lack revision metadata and retain their legacy 0.5 display cutoff. Do not use these for Phase 2.4 decisions until the contract is coordinated.
+
+The Phase 2.2 decoder requires 8 to 1800 frames in a single H.264 MP4 video stream, up to 32 MiB and 2073600 pixels/frame. It samples eight evenly spaced frames and applies YuNet face cropping with full-frame fallback, then averages logits before softmax. The four web thumbnails are independent. Audio presence only. Scores are uncalibrated. Phase 2.3 test results at 0.48 were 623/700 correct, 29/140 false positives and 48/560 missed edits on FaceForensics++ c23.
+
+Run `python -m unittest discover -s ml_engine -p test_phase24.py` and `python -m unittest discover -s ml_engine -p test_v1_preview.py` with httpx installed.
