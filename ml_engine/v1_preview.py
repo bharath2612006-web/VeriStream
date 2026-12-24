@@ -24,6 +24,9 @@ CHECKSUM = "2bbaa8379bc4982a62ad98984bfca309f5a072294b4c2e1241365f9968f757bf"
 PHASE1_SHA = "04fc67fa8374d54ba832bf9ef83ae8935862a2d2e1c9278128285699b2803539"
 
 
+PHASE39_SHA = "268fcb593fbcd6112d334566425df8fd03204d30f1d70cb051da24b84b4ad91b"
+PHASE39_PARENT = "c2a799ce989dfa5661473c78af3b8eb88d32c60b4d1d324113164f34c1d0b5aa"
+PHASE39 = "phase39-epoch3"
 PHASE22_SHA = "e69a71a904beabbed86dbc4775f4c8c08b2ec6aec9546a0e3574c4a18018da15"
 YUNET_SHA = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
 PHASE22 = "phase22-epoch3"
@@ -31,6 +34,8 @@ ASSETS = Path(__file__).resolve().parents[1] / "artifacts" / "ffpp"
 
 
 def checkpoint_label(digest):
+    if digest == PHASE39_SHA:
+        return PHASE39
     if digest == PHASE22_SHA:
         return PHASE22
     if digest == CHECKSUM:
@@ -45,16 +50,18 @@ DECODER = Path(__file__).with_name("preview_decode.py")
 
 @asynccontextmanager
 async def lifespan(app):
-    checkpoint = Path(os.getenv("VERISTREAM_CHECKPOINT", ASSETS / "phase22-selected.pt"))
+    checkpoint = Path(os.getenv("VERISTREAM_CHECKPOINT", ASSETS / "phase39-selected.pt"))
     with checkpoint.open("rb") as f:
         app.state.revision = checkpoint_label(hashlib.file_digest(f, "sha256").hexdigest())
         f.seek(0)
         state = torch.load(f, map_location="cpu", weights_only=True)
     app.state.detector = None
-    if app.state.revision == PHASE22:
+    if app.state.revision in (PHASE22, PHASE39):
         expected = dict(epoch=3, frames=8, image_size=SIZE, threshold=0.48, face_crop=True)
+        if app.state.revision == PHASE39:
+            expected["source"] = PHASE39_PARENT
         if any(state.get(k) != v for k, v in expected.items()):
-            raise RuntimeError("Unexpected Phase 2.2 metadata")
+            raise RuntimeError(f"Unexpected {app.state.revision} metadata")
         detector = Path(os.getenv("VERISTREAM_YUNET", ASSETS / "yunet.onnx")).resolve()
         if hashlib.sha256(detector.read_bytes()).hexdigest() != YUNET_SHA:
             raise RuntimeError("Unexpected YuNet weights")
