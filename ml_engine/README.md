@@ -438,3 +438,26 @@ The frozen EfficientNet encodes eight ordered crops once per session. Only the n
 Keep phase314-selected.pt, phase314-resume.pt and metrics.json private. For recovery attach the saved resume checkpoint with the original inputs. Feature extraction repeats. Do not deploy these new-format weights in the current preview.
 
 Run python -B -m unittest discover -s ml_engine -p test_phase314.py with VS_PHASE314_SMOKE=1 for a reduced CPU check using the private local inputs. Dependencies include PyTorch, torchvision, OpenCV, NumPy and PyAV.
+
+## Phase 3.15 BiGRU benchmark
+
+Copy the Phase 3.14 resume checkpoint unchanged to artifacts/ffpp/phase314-resume.pt. Use the Phase 3.10 CPU environment, inputs and saved results plus phase313/phase313.csv. Run each dataset separately (they can run in parallel), then merge.
+
+```powershell
+python -B -u ml_engine/phase315.py run ffpp E:/Datasets artifacts/ffpp/phase314-resume.pt artifacts/ffpp/phase315
+python -B -u ml_engine/phase315.py run celeb E:/Datasets artifacts/ffpp/phase314-resume.pt artifacts/ffpp/phase315
+python -B -u ml_engine/phase315.py run dfdc E:/Datasets artifacts/ffpp/phase314-resume.pt artifacts/ffpp/phase315
+python -B ml_engine/phase315.py merge artifacts/ffpp/phase315
+python -B -m unittest discover -s ml_engine -p test_phase315.py
+```
+
+This tests the trained epoch 2 weights, which validation loss rejected in favour of epoch 0. The script recomputes each Phase 3.9 score from the same frames and stops if it differs from the saved one. All 1,618 matched exactly. Cutoff 0.48.
+
+| Test set | Accuracy 3.9 | BiGRU | Balanced accuracy 3.9 | BiGRU | ROC-AUC 3.9 | BiGRU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FaceForensics++ (700) | 86.29% | 86.57% | 83.66% | 81.16% | 0.924 | 0.920 |
+| Celeb-DF v2 (518) | 79.15% | 78.76% | 80.64% | 79.14% | 0.902 | 0.884 |
+| DFDC sample (400) | 66.00% | 70.50% | 75.49% | 74.32% | 0.813 | 0.813 |
+| Pooled (1618) | 78.99% | 80.10% | 80.79% | 79.21% | 0.887 | 0.882 |
+
+Missed edits fell from 278 to 233 while false alarms rose from 62 to 89. Pooled class-balanced log loss worsened from 0.671 to 1.136. The BiGRU shifts scores toward manipulated without improving separation. The pooled accuracy gain reflects a test mix that is 76% manipulated. Phase 3.9 stays the default. These benchmarks have been reused and cannot establish performance on unseen sources. Do not tune on them.
