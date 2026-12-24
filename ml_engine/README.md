@@ -488,3 +488,19 @@ Phase 3.9 at the frozen 0.48 cutoff, on 356 originals and 357 edits:
 Ranking carries over to new footage better than the cutoff does. Of the 158 false alarms, 98 scored at or above 0.90, so a small cutoff change would not remove them. Flagged originals ranged from 1/18 (secret conversation) to 20/28 (walk down hall). Treat a "fake" result on unfamiliar footage as unreliable.
 
 Two changes were made after download and before any scores were viewed. One edit has only six frames and cannot supply eight. Seven two-person originals are listed once per actor as identical files, so one copy counts. The interval resamples target actors and does not model the second person in a clip. The set dates from 2019, uses paid actors and one family of face swaps, and shares a publisher with FaceForensics++. It does not measure performance on recent generators. Do not tune on it.
+
+## Phase 3.19 false alarm diagnosis and small trials
+
+`phase319_cache.py` caches eight face crops for the validation clips, a balanced training subset and 230 genuine Celeb-DF YouTube clips that were never used in training. They serve as unfamiliar development footage. No test clips are read. Phase 3.9 flagged 20.9% of the YouTube clips. It flagged 32.5% of the third with the smallest faces and 11.8% of the third with the largest. Blurrier clips were also flagged more often. This is an association, not a proven cause.
+
+`phase319_pilot.py` then fine-tuned Phase 3.9 for 25 CPU minutes per recipe. `plain` adds stronger resizing, compression and lighting changes. `blend` also adds edits made from the genuine training clips (`self_blend.py`). Results on 230 YouTube, 196 genuine validation and 679 manipulated validation clips:
+
+| Model | YouTube AUC | Validation AUC | YouTube flagged when 90% of edits are caught |
+| --- | ---: | ---: | ---: |
+| Phase 3.9 | 0.925 | 0.948 | 24.8% |
+| `plain` | 0.919 | 0.945 | 22.2% |
+| `blend` | 0.872 | 0.926 | 34.8% |
+
+YouTube AUC compares those clips with the manipulated validation clips. The `plain` difference from Phase 3.9 is within bootstrap noise. Neither recipe is adopted. These are short trials with training subsets and different step counts, so they do not rule out longer training.
+
+`clip_detector.py` and `phase319_clip_score.py` prepare the same comparison for the published [GenD](https://arxiv.org/abs/2508.06248) CLIP ViT-L/14 weights. No result exists yet. Scoring needs the extra packages `transformers` and `safetensors`.
