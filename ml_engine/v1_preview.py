@@ -21,18 +21,57 @@ from video_baseline import model_input
 
 VERSION = "efficientnet-b0-320-v1-preview"
 CHECKSUM = "2bbaa8379bc4982a62ad98984bfca309f5a072294b4c2e1241365f9968f757bf"
+PHASE1_SHA = "04fc67fa8374d54ba832bf9ef83ae8935862a2d2e1c9278128285699b2803539"
+
+
+PHASE39_SHA = "268fcb593fbcd6112d334566425df8fd03204d30f1d70cb051da24b84b4ad91b"
+PHASE39_PARENT = "c2a799ce989dfa5661473c78af3b8eb88d32c60b4d1d324113164f34c1d0b5aa"
+PHASE39 = "phase39-epoch3"
+PHASE22_SHA = "e69a71a904beabbed86dbc4775f4c8c08b2ec6aec9546a0e3574c4a18018da15"
+YUNET_SHA = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+PHASE22 = "phase22-epoch3"
+ASSETS = Path(__file__).resolve().parents[1] / "artifacts" / "ffpp"
+
+
+def checkpoint_label(digest):
+    if digest == PHASE39_SHA:
+        return PHASE39
+    if digest == PHASE22_SHA:
+        return PHASE22
+    if digest == CHECKSUM:
+        return "local-pilot"
+    if digest == PHASE1_SHA:
+        return "phase1-epoch6"
+    raise RuntimeError("Unknown preview checkpoint checksum")
+
+
 DECODER = Path(__file__).with_name("preview_decode.py")
 
 
 @asynccontextmanager
 async def lifespan(app):
-    checkpoint = Path(os.environ["VERISTREAM_CHECKPOINT"])
+    checkpoint = Path(os.getenv("VERISTREAM_CHECKPOINT", ASSETS / "phase39-selected.pt"))
     with checkpoint.open("rb") as f:
-        if hashlib.file_digest(f, "sha256").hexdigest() != CHECKSUM:
-            raise RuntimeError("Checkpoint differs from the evaluated v1 preview model")
+        app.state.revision = checkpoint_label(hashlib.file_digest(f, "sha256").hexdigest())
+        f.seek(0)
+        state = torch.load(f, map_location="cpu", weights_only=True)
+    app.state.detector = None
+    if app.state.revision in (PHASE22, PHASE39):
+        expected = dict(epoch=3, frames=8, image_size=SIZE, threshold=0.48, face_crop=True)
+        if app.state.revision == PHASE39:
+            expected["source"] = PHASE39_PARENT
+        if any(state.get(k) != v for k, v in expected.items()):
+            raise RuntimeError(f"Unexpected {app.state.revision} metadata")
+        detector = Path(os.getenv("VERISTREAM_YUNET", ASSETS / "yunet.onnx")).resolve()
+        if hashlib.sha256(detector.read_bytes()).hexdigest() != YUNET_SHA:
+            raise RuntimeError("Unexpected YuNet weights")
+        app.state.detector = detector
+    weights = state.pop("model")
+    del state
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = efficientnet_b0(weights=None, num_classes=2)
-    model.load_state_dict(torch.load(checkpoint, map_location="cpu", weights_only=True)["model"])
+    model.load_state_dict(weights)
+    del weights
     app.state.model = model.to(device).eval()
     app.state.device = device
     app.state.busy = asyncio.Lock()
@@ -40,9 +79,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="VeriStream video preview", version="1.0.0-preview",
-              description="Local research preview. Choose Try it out and upload an H.264 MP4. "
-                          "The experimental score is uncalibrated. The checkpoint flagged "
-                          "9 of 10 authentic clips in the local test at threshold 0.5.",
+              description="Local H.264 MP4 preview. Scores are experimental and uncalibrated.",
               lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
 
@@ -53,19 +90,27 @@ def failure(code, status):
                              audio_fake_score=None), status_code=status)
 
 
-def analyze(path, model, device):
+def analyze(path, model, device, detector=None):
+    samples = 8 if detector else 4
+    args = [sys.executable, str(DECODER), str(path)]
+    if detector:
+        args.append(str(detector))
     try:
-        result = subprocess.run([sys.executable, str(DECODER), str(path)], capture_output=True,
+        result = subprocess.run(args, capture_output=True,
                                 timeout=30, check=True)
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
         return failure("video_unreadable", 422)
     raw = result.stdout
-    if len(raw) != 1 + 4 * SIZE * SIZE * 3:
+    if len(raw) != 1 + samples * SIZE * SIZE * 3:
         return failure("video_unreadable", 422)
-    pixels = torch.frombuffer(bytearray(raw[1:]), dtype=torch.uint8).reshape(4, SIZE, SIZE, 3)
+    pixels = torch.frombuffer(bytearray(raw[1:]), dtype=torch.uint8).reshape(samples, SIZE, SIZE, 3)
     with torch.inference_mode():
-        logits = model(model_input(pixels.permute(0, 3, 1, 2).contiguous(), device))
-        score = logits.mean(0).softmax(0)[1].item()
+        x = pixels.permute(0, 3, 1, 2)
+        with torch.autocast("cuda", dtype=torch.float16, enabled=bool(detector) and device.type == "cuda"):
+            logits = model(model_input(x if detector else x.contiguous(), device))
+        if not torch.isfinite(logits).all():
+            return failure("video_unreadable", 422)
+        score = logits.float().mean(0).softmax(0)[1].item()
     return dict(status="completed", model_version=VERSION, is_mock=False,
                 assessment="experimental_video_score", prediction=None, video_fake_score=score,
                 combined_fake_score=score, audio_fake_score=None,
@@ -94,8 +139,11 @@ async def analyze_upload(request: Request):
                             f.write(chunk)
             except TimeoutError:
                 return failure("upload_timeout", 408)
-            return await asyncio.to_thread(analyze, path, app.state.model, app.state.device)
+            result = await asyncio.to_thread(analyze, path, app.state.model, app.state.device, app.state.detector)
+            if isinstance(result, JSONResponse):
+                return result
+            return JSONResponse(result, headers={"X-VeriStream-Checkpoint": app.state.revision})
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("VERISTREAM_PORT", "8765")))
+    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("VERISTREAM_PORT", "8766")))
