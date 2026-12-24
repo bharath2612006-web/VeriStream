@@ -461,3 +461,30 @@ This tests the trained epoch 2 weights, which validation loss rejected in favour
 | Pooled (1618) | 78.99% | 80.10% | 80.79% | 79.21% | 0.887 | 0.882 |
 
 Missed edits fell from 278 to 233 while false alarms rose from 62 to 89. Pooled class-balanced log loss worsened from 0.671 to 1.136. The BiGRU shifts scores toward manipulated without improving separation. The pooled accuracy gain reflects a test mix that is 76% manipulated. Phase 3.9 stays the default. These benchmarks have been reused and cannot establish performance on unseen sources. Do not tune on them.
+
+## Phase 3.18 independent test
+
+The sample, cutoff and metrics were committed before download. Google's DeepFakeDetection c23 videos (28 actors) come from the FaceForensics++ server under its terms of use. `fetch` needs only the standard library, about 5.2 GB of disk and can be rerun after an interruption. Scoring uses the Phase 3.10 CPU environment. Run the three shards separately, in parallel if wanted. A stopped shard resumes.
+
+```powershell
+python ml_engine/phase318.py fetch E:/Datasets/DFD
+python -B -u ml_engine/phase318.py run E:/Datasets/DFD artifacts/ffpp/phase318 0
+python -B -u ml_engine/phase318.py run E:/Datasets/DFD artifacts/ffpp/phase318 1
+python -B -u ml_engine/phase318.py run E:/Datasets/DFD artifacts/ffpp/phase318 2
+python -B ml_engine/phase318.py merge artifacts/ffpp/phase318
+python -B -m unittest discover -s ml_engine -p test_phase318.py
+```
+
+Phase 3.9 at the frozen 0.48 cutoff, on 356 originals and 357 edits:
+
+| Measure | Result |
+| --- | ---: |
+| Accuracy | 71.95% |
+| Balanced accuracy (95% interval) | 71.93% (67.9 to 76.0) |
+| Edits caught | 315/357 (88.24%) |
+| Originals wrongly flagged | 158/356 (44.38%) |
+| ROC-AUC | 0.875 |
+
+Ranking carries over to new footage better than the cutoff does. Of the 158 false alarms, 98 scored at or above 0.90, so a small cutoff change would not remove them. Flagged originals ranged from 1/18 (secret conversation) to 20/28 (walk down hall). Treat a "fake" result on unfamiliar footage as unreliable.
+
+Two changes were made after download and before any scores were viewed. One edit has only six frames and cannot supply eight. Seven two-person originals are listed once per actor as identical files, so one copy counts. The interval resamples target actors and does not model the second person in a clip. The set dates from 2019, uses paid actors and one family of face swaps, and shares a publisher with FaceForensics++. It does not measure performance on recent generators. Do not tune on it.

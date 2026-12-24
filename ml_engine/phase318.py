@@ -21,6 +21,10 @@ BASE = "https://kaldir.vc.in.tum.de/faceforensics/v3/"
 LIST_SHA = "46ab53a485fadd440cc48410bf3e5937a3d085985f6c529b3582d7415aae6653"
 MANIFEST = "cac5898cf451a54bd450b8c785fa2eac3c9ad0661a23a8425629aeda7a073a84"
 T, SHARDS, REAL, FAKE = 0.48, 3, 363, 358
+# Six frames long, so eight frames cannot be sampled. Every other clip has at least eight.
+TOO_SHORT = {"manipulated_sequences/DeepFakeDetection/c23/videos/12_06__secret_conversation__F3I4PDYF.mp4"}
+# Two-person originals listed once per actor as byte-identical files. One copy counts.
+REPEATS = 7
 
 
 def select(listing):
@@ -141,10 +145,17 @@ def run(data,out,shard):
     crop = FaceCrop(A/"yunet.onnx")
     out.mkdir(parents=True,exist_ok=True)
     part = out/f"shard{shard}.partial"
-    with torch.inference_mode(), part.open("w",newline="") as file:
+    done = set()
+    if part.is_file():
+        with part.open(newline="") as file:
+            done = {r["path"] for r in csv.DictReader(file)}
+    with torch.inference_mode(), part.open("a" if done else "w",newline="") as file:
         writer = csv.DictWriter(file,fieldnames=["path","label","actor","scene","score","face_frames","sha256"])
-        writer.writeheader()
+        if not done:
+            writer.writeheader()
         for i,r in enumerate(rows[shard::SHARDS],1):
+            if r["path"] in done|TOO_SHORT:
+                continue
             path = data/r["path"]
             sha = hashlib.sha256(path.read_bytes()).hexdigest()
             if sha in train:
@@ -167,9 +178,17 @@ def merge(out):
         with (out/f"shard{shard}.csv").open() as f:
             rows += [dict(r,label=int(r["label"]),score=float(r["score"]),face_frames=int(r["face_frames"]))
                      for r in csv.DictReader(f)]
-    if len({r["path"] for r in rows})!=REAL+FAKE or len(rows)!=REAL+FAKE or len({r["sha256"] for r in rows})!=len(rows):
+    expected = REAL+FAKE-len(TOO_SHORT)
+    if len(rows)!=expected or len({r["path"] for r in rows})!=expected:
         raise ValueError("Incomplete or duplicated results")
-    result = dict(model="phase39-epoch3",threshold=T,dataset="DeepFakeDetection c23 sample",**summary(rows))
+    unique = {}
+    for r in sorted(rows,key=lambda r:r["path"]):
+        if unique.setdefault(r["sha256"],r)["label"]!=r["label"]:
+            raise ValueError("Conflicting labels")
+    rows = list(unique.values())
+    if len(rows)!=expected-REPEATS:
+        raise ValueError("Unexpected duplicate files")
+    result = dict(model="phase39-epoch3",threshold=T,dataset="DeepFakeDetection c23 sample",excluded=sorted(TOO_SHORT),repeats_removed=REPEATS,**summary(rows))
     (out/"test.json").write_text(json.dumps(result,indent=2,allow_nan=False))
     return result
 

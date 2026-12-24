@@ -53,6 +53,28 @@ class IndependentTestTests(unittest.TestCase):
         self.assertEqual((r["balanced_accuracy"],r["balanced_accuracy_95"]),(.75,[.75,.75]))
         self.assertEqual(r["by_scene"]["x"],{"flagged_real":[0,6],"caught_edits":[3,6]})
 
+    def test_merge_needs_every_usable_clip(self):
+        import csv
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            total = phase318.REAL+phase318.FAKE-1
+            rows = [dict(path=str(i),label=i%2,actor=str(i%5),scene="x",score=.9 if i%2 else .1,
+                         face_frames=8,sha256=str(i)) for i in range(total)]
+            for i in range(0,14,2):
+                rows[i]["sha256"] = rows[i+100]["sha256"]
+            def write(rows):
+                for s in range(3):
+                    with (out/f"shard{s}.csv").open("w",newline="") as f:
+                        w = csv.DictWriter(f,fieldnames=list(rows[0]))
+                        w.writeheader()
+                        w.writerows(rows[s::3])
+            write(rows)
+            result = phase318.merge(out)
+            self.assertEqual((result["accuracy"],result["tn"]+result["tp"]),(1,total-7))
+            write(rows[:-1])
+            with self.assertRaisesRegex(ValueError,"Incomplete"):
+                phase318.merge(out)
+
 
 if __name__=="__main__":
     unittest.main()
