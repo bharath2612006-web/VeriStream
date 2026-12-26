@@ -1,6 +1,6 @@
 """Score cached Phase 3.19 development crops with the published GenD (CLIP) weights.
 
-python phase319_clip_score.py WEIGHTS OUT
+python phase319_clip_score.py WEIGHTS OUT [TUNED]   TUNED: phase319-selected.pt from Kaggle
 All 426 genuine clips and every second validation fake, chosen by sorted path. No test clips. Resumes from OUT.
 The published model was trained on FaceForensics++, so its FaceForensics++ validation results are not independent.
 """
@@ -21,13 +21,18 @@ SHA256 = "d76f0bdfd74a29fe1b1c1b84a80ac92486993e426878e8c7a3944281fbb96833"
 FIELDS = ["source","path","split","label","ok","side","faces","sharp","luma","score","margin"]
 
 
-def main(weights, out):
+def main(weights, out, tuned=None):
     with open(weights,"rb") as f:
         if hashlib.file_digest(f,"sha256").hexdigest()!=SHA256:
             raise ValueError("Checksum mismatch")
     torch.set_num_threads(4)
     model = ClipDetector()
     model.load_state_dict(published_state(load_file(weights)))
+    if tuned:
+        state = torch.load(tuned,map_location="cpu",weights_only=True)
+        if state["base"]!=SHA256 or set(state["model"])!=set(model.tune_norms()):
+            raise ValueError("Unexpected fine-tuned file")
+        model.load_state_dict(state["model"],strict=False)
     model.eval()
     rows = []
     for s in range(4):

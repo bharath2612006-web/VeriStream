@@ -503,4 +503,24 @@ Two changes were made after download and before any scores were viewed. One edit
 
 YouTube AUC compares those clips with the manipulated validation clips. The `plain` difference from Phase 3.9 is within bootstrap noise. Neither recipe is adopted. These are short trials with training subsets and different step counts, so they do not rule out longer training.
 
-`clip_detector.py` and `phase319_clip_score.py` prepare the same comparison for the published [GenD](https://arxiv.org/abs/2508.06248) CLIP ViT-L/14 weights. No result exists yet. Scoring needs the extra packages `transformers` and `safetensors`.
+### Published GenD weights
+
+`clip_detector.py` rebuilds the published [GenD](https://arxiv.org/abs/2508.06248) CLIP ViT-L/14 detector (weights MIT, 1.22 GB) without running downloaded code. `phase319_clip_score.py` scored 766 cached development clips: 230 genuine YouTube, 196 genuine validation and 340 manipulated validation (every second one). Each model's cutoff was set to catch 90% of these same edits.
+
+| Model | YouTube AUC | Validation AUC | YouTube flagged | Validation flagged |
+| --- | ---: | ---: | ---: | ---: |
+| Phase 3.9 | 0.916 | 0.940 | 29.1% | 18.9% |
+| GenD | 0.904 | 0.970 | 31.3% | 6.1% |
+| Mean of both | 0.935 | 0.974 | 13.5% | 4.1% |
+
+The mean uses scores standardized on these clips. Its AUC gains over Phase 3.9 exclude zero in a clip bootstrap (YouTube +0.007 to +0.032). At its own 0.5 cutoff GenD flags 50.0% of the YouTube clips, 70.1% in the third with the smallest faces, and it is weak on DFDC (AUC 0.839 on 33 clips). These are development results with cutoffs chosen on the same clips, not a test. GenD was trained on FaceForensics++, so its FaceForensics++ results are not independent. Its authors also selected models on Celeb-DF++ and other sets. Overlap with these Celeb-DF clips was not checked. CPU scoring took about six seconds per video. Phase 3.9 stays the default.
+
+### Kaggle fine-tuning
+
+`Phase319-Kaggle.ipynb` fine-tunes GenD on the Phase 3.9 training split. Only layer normalization and the classifier train. Each edit is paired with the genuine clip it was made from and both get the same degradation, including small and blurry faces. It needs a T4 GPU, Internet and the first three Phase 3.9 inputs. No training result exists yet. Score its output on the same development clips with:
+
+```powershell
+python -B -u ml_engine/phase319_clip_score.py artifacts/ffpp/gend/model.safetensors artifacts/ffpp/phase319/scores/tuned.csv phase319-selected.pt
+python -B -m unittest discover -s ml_engine -p "test_phase319.py"
+python -B -m unittest discover -s ml_engine -p "test_clip_detector.py"
+```
