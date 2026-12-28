@@ -517,10 +517,30 @@ The mean uses scores standardized on these clips. Its AUC gains over Phase 3.9 e
 
 ### Kaggle fine-tuning
 
-`Phase319-Kaggle.ipynb` fine-tunes GenD on the Phase 3.9 training split. Only layer normalization and the classifier train. Each edit is paired with the genuine clip it was made from and both get the same degradation, including small and blurry faces. It needs a T4 GPU, Internet and the first three Phase 3.9 inputs. No training result exists yet. Score its output on the same development clips with:
+`Phase319-Kaggle.ipynb` fine-tunes GenD on the Phase 3.9 training split. Only layer normalization and the classifier train. Each edit is paired with the genuine clip it was made from and both get the same degradation, including small and blurry faces. It needs a T4 GPU, Internet and the first three Phase 3.9 inputs. The Kaggle run completed eight epochs and kept epoch 8 (mean balanced validation loss 0.344 to 0.229). Results on the same 766 development clips, each model set to catch 90% of the edits:
+
+| Model | YouTube AUC | Validation AUC | YouTube flagged | Validation flagged |
+| --- | ---: | ---: | ---: | ---: |
+| Phase 3.9 | 0.916 | 0.940 | 29.1% | 18.9% |
+| Fine-tuned GenD | 0.946 | 0.975 | 16.1% | 4.1% |
+| Mean of both | 0.951 | 0.975 | 10.0% | 3.6% |
+
+The validation clips also selected the epoch. The fine-tuned model still flags 29.9% of the YouTube third with the smallest faces at its own cutoff. Reproduce with:
 
 ```powershell
 python -B -u ml_engine/phase319_clip_score.py artifacts/ffpp/gend/model.safetensors artifacts/ffpp/phase319/scores/tuned.csv phase319-selected.pt
 python -B -m unittest discover -s ml_engine -p "test_phase319.py"
 python -B -m unittest discover -s ml_engine -p "test_clip_detector.py"
+```
+
+## Phase 3.20 frozen average
+
+`phase320.py` averages Phase 3.9 and the fine-tuned GenD model: `margin39/8 + margin_clip/2.8`, manipulated at 0.45 or above. Margins are manipulated minus genuine logits. The scales and cutoff were chosen on the 766 development clips, where the rule catches 87.9% of edits and flags 6.1% of YouTube and 2.0% of validation originals. They were committed before any test clip was scored.
+
+The test is the Phase 3.18 DeepFakeDetection sample. This is its second use. Neither model was trained or tuned on it, but its Phase 3.9 false alarm rate motivated this work, so it is not a fully fresh test. The primary measure is balanced accuracy against Phase 3.9 on the same clips, with intervals that resample actors.
+
+```powershell
+python -B -u ml_engine/phase320.py run E:/Datasets/DFD artifacts/ffpp/phase320
+python -B ml_engine/phase320.py merge artifacts/ffpp/phase320
+python -B -m unittest discover -s ml_engine -p test_phase320.py
 ```
