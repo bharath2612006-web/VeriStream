@@ -544,3 +544,15 @@ python -B -u ml_engine/phase320.py run E:/Datasets/DFD artifacts/ffpp/phase320
 python -B ml_engine/phase320.py merge artifacts/ffpp/phase320
 python -B -m unittest discover -s ml_engine -p test_phase320.py
 ```
+
+Results on 356 originals and 357 edits, single run at the committed settings:
+
+| Measure | Phase 3.9 | Average | Change (95% interval, actors resampled) |
+| --- | ---: | ---: | ---: |
+| Accuracy | 71.95% | 91.44% | |
+| Balanced accuracy | 71.93% | 91.45% | +15.3 to +23.4 points |
+| Originals wrongly flagged | 158/356 (44.38%) | 14/356 (3.93%) | -47.2 to -32.8 points |
+| Edits caught | 315/357 (88.24%) | 310/357 (86.83%) | -3.8 to +0.9 points |
+| ROC-AUC | 0.875 | 0.955 | |
+
+The rerun reproduced every Phase 3.18 score within 1e-7. The fine-tuned model alone has the higher AUC (0.967). That was seen after the test and does not change the frozen rule. In the secret conversation scene the average caught only 9 of 17 edits. The limits listed for Phase 3.18 still apply: 2019 face swaps, paid actors and a shared publisher with FaceForensics++. Do not tune on this result.
