@@ -56,3 +56,6 @@ playwright-report/
 # Downloaded model weights (fetched by frontend/scripts/fetch-model.sh)
 frontend/public/model/
 frontend/scripts/*-tmp.mjs
+
+# Public certificates used to check news and C2PA signatures (not private keys)
+!frontend/public/trust/*.pem

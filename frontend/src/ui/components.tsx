@@ -5,9 +5,8 @@ import { toHex } from "../core/bytes";
 
 export const Logo = () => (
   <svg viewBox="0 0 32 32" aria-hidden="true">
-    <rect width="32" height="32" rx="9" fill="currentColor" />
-    <path d="M8 10.5 16 23l8-12.5" fill="none" stroke="var(--bg)" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx="16" cy="9" r="2.4" fill="#ffd84a" />
+    <path d="M3 10V3h7M22 3h7v7M29 22v7h-7M10 29H3v-7" fill="none" stroke="currentColor" strokeWidth="3" />
+    <path d="m9.5 16 5 5 8.5-10" fill="none" stroke="var(--accent)" strokeWidth="3.6" />
   </svg>
 );
 
@@ -71,8 +70,9 @@ export function DropZone({ onFile, compact, label }: { onFile: (f: File) => void
       />
       <div>
         {Icon.upload}
-        <div className="big">{label ?? "Drop an image to verify"}</div>
-        <p className="muted small">JPEG, PNG or WebP · processed entirely in your browser, never uploaded</p>
+        <div className="big">{label ?? "Drop a photo here"}</div>
+        <span className="btn">Choose a file</span>
+        <p className="muted small">JPEG, PNG or WebP</p>
       </div>
     </label>
   );

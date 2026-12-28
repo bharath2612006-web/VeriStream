@@ -40,7 +40,7 @@ On the included samples this finds the removed shuttle model (about 12% of tiles
 
 A copy is a candidate match if **cosine ≥ 0.65 or pHash distance ≤ 10**. The cryptographic checks and the tile comparison then decide the verdict, so a false candidate cannot become a false "authentic": at worst it shows up as heavily modified.
 
-The **Model lab** page measures this live: 6 source images × 10 transformations (JPEG q30, chat-app resize + JPEG, 25% thumbnail, +25% brightness, greyscale, 75% centre crop, screenshot with borders, 8° rotation, mirror, banner text), each compared with every original. It reports:
+The **How it works > AI model** page measures this live: 6 source images × 10 transformations (JPEG q30, chat-app resize + JPEG, 25% thumbnail, +25% brightness, greyscale, 75% centre crop, screenshot with borders, 8° rotation, mirror, banner text), each compared with every original. It reports:
 
 - **Top-1 retrieval** per transformation and method (SHA-256, pHash, CNN).
 - **ROC curves and AUC** over all same-image vs different-image pairs.
@@ -55,7 +55,7 @@ The first version of this project trained EfficientNet-B0 on FaceForensics++ fra
 
 ## Results
 
-One run of the Model lab (headless Chromium, software WebGL, 31 s, 66 images, 375 comparisons). Your browser re-runs it live; numbers can move slightly between runs and GPUs.
+One run of the evaluation (headless Chromium, software WebGL, 31 s, 66 images, 375 comparisons). Your browser re-runs it live; numbers can move slightly between runs and GPUs.
 
 | Metric | SHA-256 | pHash | CNN embedding |
 |---|---|---|---|

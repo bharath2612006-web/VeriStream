@@ -1,0 +1,20 @@
+{
+  // Cloudflare Workers static-assets deploy (free plan). Cloudflare serves frontend/dist directly;
+  // the script only runs for /media (the NASA photo relay) and paths with no file. /api/v1/health
+  // is a 404, so the app uses its in-browser log.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "veristream",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  // Runs before every `wrangler deploy`, so Cloudflare's Git builds need no build command setting.
+  "build": {
+    "command": "cd frontend && npm ci && sh scripts/fetch-model.sh && npm run build"
+  },
+  "assets": {
+    "directory": "./frontend/dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/media"]
+  },
+  // Workers Builds runs `wrangler preview` for non-production branches, which requires this block.
+  "previews": {}
+}

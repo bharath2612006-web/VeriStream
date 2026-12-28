@@ -80,7 +80,7 @@ The `0x00`/`0x01` prefixes prevent a second-preimage attack where an attacker pr
 
 **Signed tree head (STH).** `{tree_size, root_hash, timestamp, log_key}` signed by the log key. An STH is a commitment: if the operator later shows anyone a tree that is not consistent with it, the two signed heads together are cryptographic proof of misbehaviour.
 
-**Witnessing.** The browser stores the last STH it verified. Every later visit requests a consistency proof from that size to the current size. If the operator rewrote history, verification fails. The *Transparency log* page lets you run this attack against the local log and watch it fail. Production systems add independent witnesses that co-sign heads and gossip them, so a log cannot show different histories to different users (a split view).
+**Witnessing.** The browser stores the last STH it verified. Every later visit requests a consistency proof from that size to the current size. If the operator rewrote history, verification fails. The *How it works > Public log* page lets you run this attack against the local log and watch it fail. Production systems add independent witnesses that co-sign heads and gossip them, so a log cannot show different histories to different users (a split view).
 
 ## 6. Threat model
 

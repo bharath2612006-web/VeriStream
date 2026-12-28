@@ -26,12 +26,10 @@ export default function HowPage() {
     <>
       <section className="band">
         <div className="wrap">
-          <div className="eyebrow">How it works</div>
-          <h1>Cryptography proves who signed it. Machine learning finds it again.</h1>
+          <h1>Signatures prove who published a photo. Machine learning finds it again.</h1>
           <p className="lead">
-            Signatures alone are brittle: re-save a JPEG and the hash no longer matches. Detectors alone are guesswork: deepfake classifiers lose to the next generator. VeriStream
-            combines a cryptographic hard binding with learned soft bindings, the same split the C2PA content-credentials standard makes, and adds a public log so nobody has to
-            trust the database.
+            A signature stops matching as soon as a chat app re-saves the file. A deepfake detector can only guess. VeriStream signs the original, recognises copies by how they
+            look, and keeps every signature in a public log that nobody can quietly rewrite.
           </p>
         </div>
       </section>

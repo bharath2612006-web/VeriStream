@@ -3,10 +3,13 @@
 import base64
 import json
 import os
+import re
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -39,6 +42,37 @@ class Search(BaseModel):
 
 def bad(exc: Exception):
     raise HTTPException(status_code=400, detail=str(exc))
+
+
+# Same relay as worker/index.js: NASA's CDN often omits the cross-origin header the browser needs to
+# read pixels. One host only, no redirects, so this cannot be used as an open proxy.
+MEDIA_URL = re.compile(r"https://images-assets\.nasa\.gov/image/[^?#\s]+\.(?:jpe?g|png)", re.I)
+MEDIA_MAX = 25 * 1024 * 1024
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+media_opener = urllib.request.build_opener(NoRedirect)
+
+
+@app.get("/media")
+def media(url: str = Query(max_length=500)):
+    if not MEDIA_URL.fullmatch(url):
+        raise HTTPException(403, "This source is not allowed")
+    try:
+        with media_opener.open(url, timeout=20) as res:
+            kind = res.headers.get_content_type()
+            body = res.read(MEDIA_MAX + 1)
+    except (urllib.error.URLError, TimeoutError):
+        raise HTTPException(502, "The source did not return an image")
+    if kind not in ("image/jpeg", "image/png"):
+        raise HTTPException(502, "The source did not return an image")
+    if len(body) > MEDIA_MAX:
+        raise HTTPException(413, "Image too large")
+    return Response(body, media_type=kind, headers={"cache-control": "public, max-age=86400", "x-content-type-options": "nosniff"})
 
 
 @app.get("/api/v1/health")
