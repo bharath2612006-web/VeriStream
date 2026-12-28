@@ -82,3 +82,8 @@ def test_rejects_tampering(client):
 def test_proof_bounds(client):
     assert client.get("/api/v1/log/proof/inclusion?index=0&tree_size=1").status_code == 400
     assert client.get("/api/v1/health").json()["service"] == "veristream"
+
+
+def test_media_relay_only_serves_nasa_images(client):
+    for url in ("https://evil.test/a.jpg", "http://127.0.0.1/a.jpg", "https://images-assets.nasa.gov@evil.test/image/a.jpg", "https://images-assets.nasa.gov/image/a.txt"):
+        assert client.get("/media", params={"url": url}).status_code == 403

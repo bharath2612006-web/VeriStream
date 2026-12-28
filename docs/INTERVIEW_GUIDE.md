@@ -68,7 +68,7 @@ Key theft lets an attacker sign as the publisher. Mitigations: hardware keys (se
 ## Deep dive: machine learning
 
 **Q: Why not just compare hashes?**
-SHA-256 has the avalanche property: one changed bit flips about half the output bits. Re-saving a JPEG changes many bits, so a cryptographic hash only matches identical files. In the Model lab, SHA-256 matches 0% of edited copies, pHash retrieves the right original for most but fails on mirrors (1 of 6) and crops (4 of 6), and the CNN retrieves 60 of 60.
+SHA-256 has the avalanche property: one changed bit flips about half the output bits. Re-saving a JPEG changes many bits, so a cryptographic hash only matches identical files. On the AI model page, SHA-256 matches 0% of edited copies, pHash retrieves the right original for most but fails on mirrors (1 of 6) and crops (4 of 6), and the CNN retrieves 60 of 60.
 
 **Q: What is a perceptual hash and where does it fail?**
 Shrink to 32×32 grey, take the DCT, keep the 8×8 lowest frequencies, threshold at the median: 64 bits describing coarse structure. Survives compression and resizing. Fails on crops, rotations and mirroring, because those shift every frequency coefficient. The lab table shows this per transformation.
@@ -140,3 +140,15 @@ Small training subsets, one manipulation method, and the fundamental issue: clas
 | Publish and verify flows | `frontend/src/core/pipeline.ts` |
 | Log server | `backend/app/log.py`, `backend/app/main.py` |
 | Evaluation (ROC, PCA) | `frontend/src/ml/lab.ts` |
+
+## C2PA and the image library
+
+**What is it?** C2PA Content Credentials are signed manifests stored inside an image file. The Check page validates them, and the Library shows real ones from news publishers.
+
+**Why have both C2PA and your own log?** C2PA proves who signed one exact file. Most sharing apps strip or break it when they re-save the photo. VeriStream's fingerprints and log can still recognise that copy, and show which area changed.
+
+**How do you know the signer is really CBC?** A valid signature only proves that some key signed the file. The certificate also has to be on a trust list. VeriStream checks the IPTC Verified News Publishers List first, then the C2PA Trust List. If neither has it, the app says "signer not confirmed" even though the signature is valid.
+
+**Is there an API for all verified images?** No. News publishers do not share one public feed of signed images. The library uses the samples that publishers gave to IPTC, plus key-free search APIs from public archives. Archive images are labelled as coming from the source, not as signed.
+
+**What does it still not prove?** That the caption is true or the scene was not staged. It proves origin and integrity.

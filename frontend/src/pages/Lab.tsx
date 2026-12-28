@@ -13,7 +13,7 @@ const SOURCES = [
   ["unregistered.jpg", "Retina scan"],
 ];
 
-const C1 = "#257de0"; // CNN embedding
+const C1 = "#2f4bd8"; // CNN embedding
 const C2 = "#f47230"; // perceptual hash
 
 function useWidth<T extends HTMLElement>(): [React.RefObject<T>, number] {
@@ -56,7 +56,6 @@ export default function LabPage() {
       <section className="band">
         <div className="wrap split">
           <div>
-            <div className="eyebrow">Model lab</div>
             <h1>Why a neural network, and not just a hash?</h1>
             <p className="lead">
               A cryptographic hash changes completely if one bit changes, so it cannot recognise a re-saved photo. A perceptual hash survives re-encoding but not crops or
@@ -70,7 +69,7 @@ export default function LabPage() {
               seconds).
             </p>
             <div className="row" style={{ marginTop: 16 }}>
-              <button className="btn yellow" onClick={start} disabled={!model.ready || !!prog}>
+              <button className="btn" onClick={start} disabled={!model.ready || !!prog}>
                 {prog ? <><span className="spinner" /> Running…</> : run ? "Run again" : "Run the evaluation"}
               </button>
               {!model.ready && <span className="muted small">Waiting for the model…</span>}
@@ -145,7 +144,7 @@ function Results({ run }: { run: LabRun }) {
             not a benchmark.
           </p>
           <div className="figs">
-            <div className="fig y">
+            <div className="fig">
               <b>{rocCnn.auc.toFixed(3)}</b>
               <span>ROC AUC, CNN embedding</span>
             </div>

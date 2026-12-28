@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@contentauth/c2pa-web": "^0.17.5",
     "@noble/ed25519": "^3.0.0",
     "@noble/hashes": "^2.0.0",
     "@tensorflow/tfjs-backend-cpu": "^4.22.0",
