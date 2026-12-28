@@ -556,3 +556,21 @@ Results on 356 originals and 357 edits, single run at the committed settings:
 | ROC-AUC | 0.875 | 0.955 | |
 
 The rerun reproduced every Phase 3.18 score within 1e-7. The fine-tuned model alone has the higher AUC (0.967). That was seen after the test and does not change the frozen rule. In the secret conversation scene the average caught only 9 of 17 edits. The limits listed for Phase 3.18 still apply: 2019 face swaps, paid actors and a shared publisher with FaceForensics++. Do not tune on this result.
+
+### Reused Phase 3.10 clips
+
+The same frozen rule on the 1,618 older test clips, scored on a GTX 1650 Ti in full precision. All Phase 3.9 verdicts matched Phase 3.10.
+
+| Clips | Accuracy 3.9 | Accuracy average | Edits caught 3.9 | Edits caught average | Originals flagged 3.9 | Originals flagged average |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FaceForensics++ (700) | 86.29% | 90.14% | 493/560 | 495/560 | 29/140 | 4/140 |
+| Celeb-DF v2 (518) | 79.15% | 86.68% | 258/340 | 275/340 | 26/178 | 4/178 |
+| DFDC sample (400) | 66.00% | 56.25% | 194/323 | 150/323 | 7/77 | 2/77 |
+| Pooled (1618) | 78.99% | 80.66% | 945/1223 | 920/1223 | 62/395 | 10/395 |
+
+Pooled ROC-AUC rose from 0.887 to 0.950 and balanced accuracy from 80.8% to 86.4%. The average is worse on DFDC, where it misses more than half of the edits even though its DFDC AUC rose from 0.813 to 0.898. The cutoff suits the other sources better than DFDC. These clips were reused and must not be used to move it.
+
+```powershell
+$env:VS_DEVICE = "cuda"   # optional, needs a CUDA build of PyTorch
+python -B -u ml_engine/phase320.py bench E:/Datasets artifacts/ffpp/phase320
+```
