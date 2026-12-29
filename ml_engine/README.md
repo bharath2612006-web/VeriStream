@@ -488,3 +488,89 @@ Phase 3.9 at the frozen 0.48 cutoff, on 356 originals and 357 edits:
 Ranking carries over to new footage better than the cutoff does. Of the 158 false alarms, 98 scored at or above 0.90, so a small cutoff change would not remove them. Flagged originals ranged from 1/18 (secret conversation) to 20/28 (walk down hall). Treat a "fake" result on unfamiliar footage as unreliable.
 
 Two changes were made after download and before any scores were viewed. One edit has only six frames and cannot supply eight. Seven two-person originals are listed once per actor as identical files, so one copy counts. The interval resamples target actors and does not model the second person in a clip. The set dates from 2019, uses paid actors and one family of face swaps, and shares a publisher with FaceForensics++. It does not measure performance on recent generators. Do not tune on it.
+
+## Phase 3.19 false alarm diagnosis and small trials
+
+`phase319_cache.py` caches eight face crops for the validation clips, a balanced training subset and 230 genuine Celeb-DF YouTube clips that were never used in training. They serve as unfamiliar development footage. No test clips are read. Phase 3.9 flagged 20.9% of the YouTube clips. It flagged 32.5% of the third with the smallest faces and 11.8% of the third with the largest. Blurrier clips were also flagged more often. This is an association, not a proven cause.
+
+`phase319_pilot.py` then fine-tuned Phase 3.9 for 25 CPU minutes per recipe. `plain` adds stronger resizing, compression and lighting changes. `blend` also adds edits made from the genuine training clips (`self_blend.py`). Results on 230 YouTube, 196 genuine validation and 679 manipulated validation clips:
+
+| Model | YouTube AUC | Validation AUC | YouTube flagged when 90% of edits are caught |
+| --- | ---: | ---: | ---: |
+| Phase 3.9 | 0.925 | 0.948 | 24.8% |
+| `plain` | 0.919 | 0.945 | 22.2% |
+| `blend` | 0.872 | 0.926 | 34.8% |
+
+YouTube AUC compares those clips with the manipulated validation clips. The `plain` difference from Phase 3.9 is within bootstrap noise. Neither recipe is adopted. These are short trials with training subsets and different step counts, so they do not rule out longer training.
+
+### Published GenD weights
+
+`clip_detector.py` rebuilds the published [GenD](https://arxiv.org/abs/2508.06248) CLIP ViT-L/14 detector (weights MIT, 1.22 GB) without running downloaded code. `phase319_clip_score.py` scored 766 cached development clips: 230 genuine YouTube, 196 genuine validation and 340 manipulated validation (every second one). Each model's cutoff was set to catch 90% of these same edits.
+
+| Model | YouTube AUC | Validation AUC | YouTube flagged | Validation flagged |
+| --- | ---: | ---: | ---: | ---: |
+| Phase 3.9 | 0.916 | 0.940 | 29.1% | 18.9% |
+| GenD | 0.904 | 0.970 | 31.3% | 6.1% |
+| Mean of both | 0.935 | 0.974 | 13.5% | 4.1% |
+
+The mean uses scores standardized on these clips. Its AUC gains over Phase 3.9 exclude zero in a clip bootstrap (YouTube +0.007 to +0.032). At its own 0.5 cutoff GenD flags 50.0% of the YouTube clips, 70.1% in the third with the smallest faces, and it is weak on DFDC (AUC 0.839 on 33 clips). These are development results with cutoffs chosen on the same clips, not a test. GenD was trained on FaceForensics++, so its FaceForensics++ results are not independent. Its authors also selected models on Celeb-DF++ and other sets. Overlap with these Celeb-DF clips was not checked. CPU scoring took about six seconds per video. Phase 3.9 stays the default.
+
+### Kaggle fine-tuning
+
+`Phase319-Kaggle.ipynb` fine-tunes GenD on the Phase 3.9 training split. Only layer normalization and the classifier train. Each edit is paired with the genuine clip it was made from and both get the same degradation, including small and blurry faces. It needs a T4 GPU, Internet and the first three Phase 3.9 inputs. The Kaggle run completed eight epochs and kept epoch 8 (mean balanced validation loss 0.344 to 0.229). Results on the same 766 development clips, each model set to catch 90% of the edits:
+
+| Model | YouTube AUC | Validation AUC | YouTube flagged | Validation flagged |
+| --- | ---: | ---: | ---: | ---: |
+| Phase 3.9 | 0.916 | 0.940 | 29.1% | 18.9% |
+| Fine-tuned GenD | 0.946 | 0.975 | 16.1% | 4.1% |
+| Mean of both | 0.951 | 0.975 | 10.0% | 3.6% |
+
+The validation clips also selected the epoch. The fine-tuned model still flags 29.9% of the YouTube third with the smallest faces at its own cutoff. Reproduce with:
+
+```powershell
+python -B -u ml_engine/phase319_clip_score.py artifacts/ffpp/gend/model.safetensors artifacts/ffpp/phase319/scores/tuned.csv phase319-selected.pt
+python -B -m unittest discover -s ml_engine -p "test_phase319.py"
+python -B -m unittest discover -s ml_engine -p "test_clip_detector.py"
+```
+
+## Phase 3.20 frozen average
+
+`phase320.py` averages Phase 3.9 and the fine-tuned GenD model: `margin39/8 + margin_clip/2.8`, manipulated at 0.45 or above. Margins are manipulated minus genuine logits. The scales and cutoff were chosen on the 766 development clips, where the rule catches 87.9% of edits and flags 6.1% of YouTube and 2.0% of validation originals. They were committed before any test clip was scored.
+
+The test is the Phase 3.18 DeepFakeDetection sample. This is its second use. Neither model was trained or tuned on it, but its Phase 3.9 false alarm rate motivated this work, so it is not a fully fresh test. The primary measure is balanced accuracy against Phase 3.9 on the same clips, with intervals that resample actors.
+
+```powershell
+python -B -u ml_engine/phase320.py run E:/Datasets/DFD artifacts/ffpp/phase320
+python -B ml_engine/phase320.py merge artifacts/ffpp/phase320
+python -B -m unittest discover -s ml_engine -p test_phase320.py
+```
+
+Results on 356 originals and 357 edits, single run at the committed settings:
+
+| Measure | Phase 3.9 | Average | Change (95% interval, actors resampled) |
+| --- | ---: | ---: | ---: |
+| Accuracy | 71.95% | 91.44% | |
+| Balanced accuracy | 71.93% | 91.45% | +15.3 to +23.4 points |
+| Originals wrongly flagged | 158/356 (44.38%) | 14/356 (3.93%) | -47.2 to -32.8 points |
+| Edits caught | 315/357 (88.24%) | 310/357 (86.83%) | -3.8 to +0.9 points |
+| ROC-AUC | 0.875 | 0.955 | |
+
+The rerun reproduced every Phase 3.18 score within 1e-7. The fine-tuned model alone has the higher AUC (0.967). That was seen after the test and does not change the frozen rule. In the secret conversation scene the average caught only 9 of 17 edits. The limits listed for Phase 3.18 still apply: 2019 face swaps, paid actors and a shared publisher with FaceForensics++. Do not tune on this result.
+
+### Reused Phase 3.10 clips
+
+The same frozen rule on the 1,618 older test clips, scored on a GTX 1650 Ti in full precision. All Phase 3.9 verdicts matched Phase 3.10.
+
+| Clips | Accuracy 3.9 | Accuracy average | Edits caught 3.9 | Edits caught average | Originals flagged 3.9 | Originals flagged average |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FaceForensics++ (700) | 86.29% | 90.14% | 493/560 | 495/560 | 29/140 | 4/140 |
+| Celeb-DF v2 (518) | 79.15% | 86.68% | 258/340 | 275/340 | 26/178 | 4/178 |
+| DFDC sample (400) | 66.00% | 56.25% | 194/323 | 150/323 | 7/77 | 2/77 |
+| Pooled (1618) | 78.99% | 80.66% | 945/1223 | 920/1223 | 62/395 | 10/395 |
+
+Pooled ROC-AUC rose from 0.887 to 0.950 and balanced accuracy from 80.8% to 86.4%. The average is worse on DFDC, where it misses more than half of the edits even though its DFDC AUC rose from 0.813 to 0.898. The cutoff suits the other sources better than DFDC. These clips were reused and must not be used to move it.
+
+```powershell
+$env:VS_DEVICE = "cuda"   # optional, needs a CUDA build of PyTorch
+python -B -u ml_engine/phase320.py bench E:/Datasets artifacts/ffpp/phase320
+```
