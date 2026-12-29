@@ -1,10 +1,11 @@
 """Phase 4.1: cache XLS-R speech features for the audio detector.
 
-python audio_features.py AUDIO OUT SET    SET: train, dev, itw-tune or itw-test, or one with -aug
+python audio_features.py AUDIO OUT SET    SET: train, dev, itw-tune, itw-test or a set of audio_sources.py, or one with -aug
 
 Every clip becomes the time average of all 25 hidden layers over four seconds of 16 kHz mono audio.
 In-the-Wild speakers are divided by a fixed hash of the name. Score itw-test only with a frozen detector.
-Altered In-the-Wild clips (-aug) also get a random tone balance, because tone balance alone separates much of that set.
+Altered clips (-aug) of every set but train also get a random tone balance, because tone balance alone separates much of
+In-the-Wild.
 """
 import csv
 import hashlib
@@ -17,6 +18,8 @@ from pathlib import Path
 
 import av
 import numpy as np
+
+import audio_sources
 
 RATE, SAMPLES, BATCH = 16000, 64000, 16
 XLSR = "d5e490574712ad0a6736923b9ed11d4cd51c78609c36205f704fc4e87b11d2e0"
@@ -98,6 +101,8 @@ def balance(x, seed):
 def rows(audio, name):
     """Clip list with label 1 for synthetic speech, and the archive that holds it."""
     name = name.removesuffix("-aug")
+    if name in audio_sources.SETS:
+        return audio_sources.clips(audio,name)
     if name.startswith("itw-"):
         archive = zipfile.ZipFile(audio/"in-the-wild/release_in_the_wild.zip")
         with archive.open(WILD+"meta.csv") as f:
@@ -156,13 +161,14 @@ def main(audio, out, name):
     if store.shape!=shape:
         raise ValueError("Cache belongs to another clip list")
     model, start = encoder(audio).to(device), time.time()
-    train = name.startswith("train")
+    first_set = name.startswith("train")
+    train = name.removesuffix("-aug").endswith("train")
 
     def load(i, blob):
         x = window(decode(blob),np.random.default_rng([41,i]) if train else None)
         if not name.endswith("-aug"):
             return x
-        return augment(x if train else balance(x,[43,i]),[42,i])
+        return augment(x if first_set else balance(x,[43,i]),[42,i])
     with ThreadPoolExecutor(3) as pool, torch.inference_mode():
         batches = [range(a,min(a+BATCH,len(items))) for a in range(first,len(items),BATCH)]
         # Archive reads stay on this thread. Decoding runs one batch ahead.
