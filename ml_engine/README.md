@@ -574,3 +574,36 @@ Pooled ROC-AUC rose from 0.887 to 0.950 and balanced accuracy from 80.8% to 86.4
 $env:VS_DEVICE = "cuda"   # optional, needs a CUDA build of PyTorch
 python -B -u ml_engine/phase320.py bench E:/Datasets artifacts/ffpp/phase320
 ```
+
+## Phase 4.1 synthetic speech detector
+
+`audio_features.py` turns four seconds of speech into the time averages of all 25 layers of XLS-R 300M, which stays fixed. `audio_detector.py` trains a small classifier on them: a learned layer mix and one hidden layer, averaged over three seeds. It judges whether speech is synthetic. It does not identify speakers and is not connected to the worker or the app.
+
+| Source | Use | Licence |
+| --- | --- | --- |
+| XLS-R 300M | Fixed speech features | Apache 2.0 |
+| ASVspoof 2019 LA, 25,380 training clips | Training, as published and altered | ODC-BY |
+| In-the-Wild, 26 speakers, 17,520 clips | Training and tuning | CC BY-NC |
+| In-the-Wild, 28 other speakers, 14,259 clips | One final test | CC BY-NC |
+
+In-the-Wild may only be used non-commercially, so a commercial release needs other training data. A fixed hash of the name divides its speakers.
+
+Every tuning score comes from a model that did not train on that speaker. A linear fit on tone balance alone, with no speech content, already separates the published tuning clips with about 10% error, so a high score there can partly reflect how clips were recorded. The altered copies get a random equalizer, noise, limited bandwidth and MP3 or AAC compression, which raises that error to about 22%. The shortcut is weaker, not gone.
+
+| Training recipe | Accuracy, published | Accuracy, altered | ROC-AUC, altered |
+| --- | ---: | ---: | ---: |
+| ASVspoof only | 78.08% | 79.20% | 0.866 |
+| Plus In-the-Wild | 99.45% | 95.94% | 0.993 |
+| Plus altered In-the-Wild | 99.75% | 99.23% | 0.9997 |
+
+These are tuning results, and the cutoff was set on the same scores. The last recipe was chosen for its altered-clip result and frozen before any test speaker was scored: cutoff 1.0211, the equal error point of published and altered tuning scores together, `detector.pt` SHA-256 `21fe41850336be382b6385b69a071ce34ab7673f9733c85b7bdeed232b6eb022`.
+
+The 28 test speakers come from the same collection as the tuning speakers. The test therefore covers unheard voices, not unfamiliar sources or generators. The ASVspoof-only row, trained on one collection and scored on another, is a better guide to how far accuracy can fall on those.
+
+```powershell
+python -B -u ml_engine/audio_features.py E:/Datasets/Audio artifacts/audio SET   # train, itw-tune, itw-test, each also with -aug
+python -B ml_engine/audio_detector.py tune artifacts/audio artifacts/audio/detector
+python -B ml_engine/audio_detector.py freeze artifacts/audio artifacts/audio/detector asv+wild-aug
+python -B ml_engine/audio_detector.py test artifacts/audio artifacts/audio/detector
+python -B -m unittest discover -s ml_engine -p "test_audio_*.py"
+```
