@@ -669,7 +669,7 @@ Mean balanced accuracy, the primary measure, rose from 79.8% to 89.5%.
 - **False alarms rose on one voice.** All 2,068 real English MLAAD clips are one audiobook reader. The detector flags 14.3% of them, against 1.7% before. One reader cannot show how common this is, but it can happen to a real person's recordings throughout.
 - **Some tools stay hard.** On published clips it catches 35% of Griffin-Lim, 57% of Spark-TTS and 74% to 79% of VibeVoice. Phase 4.1 caught 44%, 3% and 5%.
 - **Alteration hurts.** Noise, equalizing and compression lower the catch rate on unseen tools from 85% to 69%.
-- German tests an unheard language, but 7 of its 15 tools were in English training or relate to one that was. Real German clips come from several readers.
+- German tests an unheard language, but 6 of its 15 tools were in English training or relate to one that was. Real German clips come from several readers.
 
 As a check for regressions, both detectors were also run on the 28 In-the-Wild speakers already used in Phase 4.1. Phase 4.2 scores 98.78% on published clips (3455/3623 caught, 6/10636 flagged) against 98.46%, and 97.79% on altered copies against 98.06%.
 
