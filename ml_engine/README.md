@@ -634,7 +634,7 @@ Phase 4.1 had only been tested on one collection. `audio_sources.py` adds two so
 
 Related tools share a family, for example Chatterbox and Kartoffelbox, and a family stays on one side. One published test fake lasts 0.085 seconds, below the detector's 0.1 second minimum. It was left out before any test score existed.
 
-Tuning results, as fakes caught / real clips flagged. Every set except the first row chooses its cutoff on these same clips, which flatters it slightly:
+Tuning results, as fakes caught / real clips flagged. Every row except the first chooses its cutoff on these same clips, which flatters it slightly:
 
 | Training | MLAAD | MLAAD altered | ASVspoof 5 | ASVspoof 5 altered | Mean balanced accuracy |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -653,3 +653,24 @@ python -B ml_engine/audio_phase42.py tune artifacts/audio artifacts/audio/phase4
 python -B ml_engine/audio_phase42.py freeze artifacts/audio artifacts/audio/phase42 both
 python -B ml_engine/audio_phase42.py test artifacts/audio artifacts/audio/phase42
 ```
+
+Results on the unseen test sets, single run with both frozen detectors, as fakes caught / real clips flagged:
+
+| Test set | Fakes | Real | Phase 4.1 | Phase 4.2 | ROC-AUC 4.1 | ROC-AUC 4.2 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| MLAAD English, 13 unseen tools | 1300 | 2068 | 42.5% / 1.7% | 85.4% / 14.3% | 0.854 | 0.929 |
+| The same, altered | 1300 | 2068 | 43.4% / 6.7% | 69.2% / 18.0% | 0.767 | 0.830 |
+| ASVspoof 5, unseen attacks and speakers | 1999 | 2000 | 99.1% / 4.0% | 99.3% / 0.2% | 0.998 | 1.000 |
+| The same, altered | 1999 | 2000 | 98.9% / 8.6% | 97.8% / 0.6% | 0.994 | 0.999 |
+| MLAAD German | 1500 | 1320 | 47.2% / 12.2% | 78.5% / 2.7% | 0.780 | 0.966 |
+
+Mean balanced accuracy, the primary measure, rose from 79.8% to 89.5%.
+
+- **False alarms rose on one voice.** All 2,068 real English MLAAD clips are one audiobook reader. The detector flags 14.3% of them, against 1.7% before. One reader cannot show how common this is, but it can happen to a real person's recordings throughout.
+- **Some tools stay hard.** On published clips it catches 35% of Griffin-Lim, 57% of Spark-TTS and 74% to 79% of VibeVoice. Phase 4.1 caught 44%, 3% and 5%.
+- **Alteration hurts.** Noise, equalizing and compression lower the catch rate on unseen tools from 85% to 69%.
+- German tests an unheard language, but 7 of its 15 tools were in English training or relate to one that was. Real German clips come from several readers.
+
+As a check for regressions, both detectors were also run on the 28 In-the-Wild speakers already used in Phase 4.1. Phase 4.2 scores 98.78% on published clips (3455/3623 caught, 6/10636 flagged) against 98.46%, and 97.79% on altered copies against 98.06%.
+
+These test sets are now used. Do not tune on them.
