@@ -28,6 +28,12 @@ class AudioSourcesTest(unittest.TestCase):
         self.assertEqual({r["label"] for r in tune},{0,1})
         self.assertEqual(tune,s.asv5(lines[::-1],names,"tune"))
 
+    def test_too_short_clip_is_left_out(self):
+        clip = next(iter(s.TOO_SHORT))
+        line = lambda c:f"D_2245 {c} F - - - AC1 A13 spoof -"
+        lines = [line("D_0000669250"),line("D_0000000001")]
+        self.assertEqual([r["path"] for r in s.asv5(lines,{clip,"flac_D/D_0000000001.flac"},"test")],["flac_D/D_0000000001.flac"])
+
 
 if __name__=="__main__":
     unittest.main()

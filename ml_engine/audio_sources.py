@@ -18,6 +18,8 @@ FAMILIES = {"chatterbox":("chatterbox","kartoffelbox","resemble"),"fish":("fisht
 READERS = {"elliot_miller":("hunters_space","pink_fairy_book","piratesofersatz","poisoned_pen","silent_bullet"),
            "judy_bieber":("dorothy_and_wizard_oz","emerald_city_of_oz","ozma_of_oz","rinkitink","skyisland","sky_island","the_master_key","the_sea_fairies"),
            "mary_ann":("midnight_passenger","northandsouth"),"elizabeth_klett":("jane_eyre","wives_and_daughters")}
+# A test fake of 0.085 seconds, below the 0.1 second minimum of the detector. Left out before any test score existed.
+TOO_SHORT = {"flac_D/D_0000669250.flac"}
 READER_PART = dict(elliot_miller="train",judy_bieber="train",mary_ann="tune",elizabeth_klett="test")
 
 
@@ -92,7 +94,7 @@ def asv5(lines, names, part):
     most = dict(train=(4000,400),tune=(2000,500),test=(2000,500))[part]
     # A fixed hash order picks the same clips every time.
     pick = lambda s,p:sorted(p,key=lambda r:hashlib.sha256(r["path"].encode()).digest())[:most[bool(s)]]
-    return sorted((r for s,p in pools.items() for r in pick(s,p)),key=lambda r:r["path"])
+    return sorted((r for s,p in pools.items() for r in pick(s,p) if r["path"] not in TOO_SHORT),key=lambda r:r["path"])
 
 
 def clips(audio, name):

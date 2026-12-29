@@ -621,3 +621,35 @@ Results on the 28 unheard speakers, single run with the frozen detector. Interva
 Four speakers hold 195 of the 201 missed clips: Robert Kardashian (0 of 40 caught), Adam Driver (28 of 137), Donald Trump (114 of 155) and Nick Offerman (6 of 11). The collection does not name its generators, so the cause is unknown. One possibility is a generator that the training speakers lack. Pooled accuracy hides this: on an unfamiliar kind of fake, the detector can miss nearly everything.
 
 These speakers are now used. Do not tune on them. Deepfake-Eval-2024 audio is the planned test on unfamiliar sources and may only be used for evaluation.
+
+## Phase 4.2 more speech tools
+
+Phase 4.1 had only been tested on one collection. `audio_sources.py` adds two sources, and `audio_phase42.py` measures tools, speakers and readers that training never saw. The splits were committed before any clip was scored.
+
+| Source | Training | Tuning | One final test | Licence |
+| --- | --- | --- | --- | --- |
+| MLAAD-tiny, English | 34 tools and 2 readers, 6,218 clips | 17 other tools and 1 reader, 2,884 clips | 13 other tools and 1 reader, 3,368 clips | Fakes CC BY-NC, recordings under the M-AILABS licence |
+| MLAAD-tiny, German | | | 2,836 clips, some from tools heard in English training | as above |
+| ASVspoof 5, parts `flac_T_aa` and `flac_D_aa` | Attacks A01 to A08, 7,001 clips | A09 to A12, 4,000 clips | A13 to A16 and other speakers, 3,999 clips | ODC-BY |
+
+Related tools share a family, for example Chatterbox and Kartoffelbox, and a family stays on one side. One published test fake lasts 0.085 seconds, below the detector's 0.1 second minimum. It was left out before any test score existed.
+
+Tuning results, as fakes caught / real clips flagged. Every set except the first row chooses its cutoff on these same clips, which flatters it slightly:
+
+| Training | MLAAD | MLAAD altered | ASVspoof 5 | ASVspoof 5 altered | Mean balanced accuracy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Phase 4.1, frozen cutoff | 41.9% / 1.4% | 41.7% / 4.1% | 99.8% / 3.1% | 99.5% / 7.3% | 83.4% |
+| Phase 4.1, cutoff chosen here | 61.1% / 4.2% | 63.8% / 15.8% | 100.0% / 6.8% | 99.9% / 18.1% | 85.0% |
+| Plus MLAAD | 85.4% / 6.9% | 59.5% / 5.2% | 95.7% / 7.4% | 91.4% / 3.4% | 88.6% |
+| Plus ASVspoof 5 | 67.8% / 4.1% | 70.5% / 12.3% | 100.0% / 2.5% | 100.0% / 14.7% | 88.1% |
+| Plus both | 87.5% / 4.3% | 73.4% / 8.7% | 99.5% / 0.5% | 99.0% / 0.9% | 93.1% |
+
+Llasa-8B stays hard: the chosen detector catches 29% of its published clips. The last recipe was chosen for the highest mean and frozen before testing: cutoff 2.2947, `detector.pt` SHA-256 `0f313fa29ddedc5661be7f8765b7ba92c7c789007e98ac81ee91db9b71b21b18`.
+
+```powershell
+python -B -u ml_engine/audio_features.py E:/Datasets/Audio artifacts/audio SET   # mlaad-train, mlaad-tune, mlaad-test, asv5-train, asv5-tune, asv5-test, each also with -aug, and mlaad-de
+python -B ml_engine/audio_phase42.py baseline artifacts/audio artifacts/audio/phase42
+python -B ml_engine/audio_phase42.py tune artifacts/audio artifacts/audio/phase42
+python -B ml_engine/audio_phase42.py freeze artifacts/audio artifacts/audio/phase42 both
+python -B ml_engine/audio_phase42.py test artifacts/audio artifacts/audio/phase42
+```
