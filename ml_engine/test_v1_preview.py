@@ -12,6 +12,13 @@ from v1_preview import app
 
 
 class PreviewTests(unittest.TestCase):
+    def test_checkpoint_identity(self):
+        from v1_preview import checkpoint_label, CHECKSUM, PHASE1_SHA
+        self.assertEqual(checkpoint_label(CHECKSUM), "local-pilot")
+        self.assertEqual(checkpoint_label(PHASE1_SHA), "phase1-epoch6")
+        with self.assertRaises(RuntimeError):
+            checkpoint_label("0" * 64)
+
     def test_mp4_with_audio_stream(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "sample.mp4"

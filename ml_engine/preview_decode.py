@@ -1,4 +1,4 @@
-"""Decode a bounded MP4 in a short-lived process and return four RGB frames."""
+"""Decode a bounded MP4 in a short-lived process and return sampled RGB frames."""
 
 import sys
 
@@ -8,7 +8,13 @@ SIZE = 320
 MAX_BYTES = 32 * 1024 * 1024
 
 
-def decode(path):
+def decode(path, detector=None):
+    samples = 8 if detector else 4
+    if detector:
+        import cv2
+        from face_crop import FaceCrop
+        cv2.setNumThreads(1)
+        crop = FaceCrop(detector)
     with open(path, "rb") as handle:
         if handle.read(12)[4:8] != b"ftyp":
             raise ValueError("Expected an MP4 file")
@@ -25,9 +31,9 @@ def decode(path):
             ctx.options = {"max_pixels": str(1920 * 1080)}
             ctx.thread_count = 2
             count = stream.frames
-            if not 4 <= count <= 1800:
-                raise ValueError("Expected 4 to 1800 frames")
-            indices = {i * (count - 1) // 3 for i in range(4)}
+            if not samples <= count <= 1800:
+                raise ValueError(f"Expected {samples} to 1800 frames")
+            indices = {i * (count - 1) // (samples - 1) for i in range(samples)}
             frames = []
             decoded = 0
             for index, frame in enumerate(container.decode(stream)):
@@ -35,15 +41,17 @@ def decode(path):
                 if decoded > count or frame.width * frame.height > 1920 * 1080:
                     raise ValueError("Unexpected stream dimensions or length")
                 if index in indices:
+                    if detector:
+                        frame = crop(frame)
                     pixels = frame.reformat(width=SIZE, height=SIZE, format="rgb24").to_ndarray()
                     frames.append(pixels.tobytes())
-            if decoded != count or len(frames) != 4:
+            if decoded != count or len(frames) != samples:
                 raise ValueError("Incomplete video")
             return bytes([bool(container.streams.audio)]) + b"".join(frames)
 
 
 if __name__ == "__main__":
     try:
-        sys.stdout.buffer.write(decode(sys.argv[1]))
+        sys.stdout.buffer.write(decode(*sys.argv[1:]))
     except (OSError, ValueError, av.error.FFmpegError):
         sys.exit(2)

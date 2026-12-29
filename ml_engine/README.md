@@ -1,4 +1,52 @@
+## Phase 2.4 video service handoff
+
+This service runs separately from the v2 image credentials app. The legacy video UI and Vite proxy are only available on codex/phase24-preview. No v2 backend route or queue schema change is included. Keep video uploads opt-in and separate from image verification.
+
+Use Python 3.11+ with torch, torchvision, PyAV (av), opencv-python-headless, FastAPI and uvicorn. Obtain phase22-selected.pt and yunet.onnx privately from Akarsh. The service checks both against the SHA-256 values in v1_preview.py. Set VERISTREAM_CHECKPOINT and VERISTREAM_YUNET to absolute file paths, or place both in artifacts/ffpp outside version control. Run from the repository root.
+
+```sh
+python ml_engine/v1_preview.py
+curl -i -H "Content-Type: video/mp4" --data-binary @sample.mp4 http://127.0.0.1:8766/analyze
+```
+
+Send raw bytes to POST /analyze on loopback. The existing v1 JSON envelope returns video_fake_score, the same combined_fake_score, null prediction and audio_fake_score, and audio_status. A 422 video_unreadable response has null scores. See contracts_draft/README.md for the Redis adapter. The X-VeriStream-Checkpoint response header identifies phase22-epoch3. The legacy model_version field alone cannot identify this revision. Preserve the revision when designing backend storage. The existing queue envelope does not carry it. Coordinate contract changes before using a revision-specific cutoff in stored reports.
+
+### Kaggle Phase 2.2
+
+Run `python ml_engine/package_phase22.py DATASET_ROOT artifacts/ffpp artifacts/ffpp/phase22-kaggle.zip`.
+Use private inputs for Phase22-Kaggle.ipynb. Include the ZIP, the original
+face.pt and any epoch files from phase22-v1-588d8fd7012c. Attach cached
+frames only from that same run. New frames are temporary. Save the epoch
+files from Kaggle working storage before ending a session. Reattach them
+to resume. No test videos are included.
+
+### Phase 2.2
+
+Run VeriStream-Phase2.2.ipynb on a fresh Colab T4. Keep both ZIPs and
+VeriStream-results/evaluation-056df398/face.pt on the mounted Drive.
+Allow 12 GB for private RGB frame caches and checkpoints. Run all again
+after interruption. Each 50-clip block and completed epoch is reused.
+Validation loss selects between the starting weights and up to six new
+epochs. The pilot changes several training factors together. The eight-frame
+face model needs separate inference support before deployment.
+
+### Phase 2 on Colab
+
+Run VeriStream-Phase2.ipynb on a fresh T4 with VeriStream-Phase1.zip and
+VeriStream-Phase2-additions.zip in My Drive. Keep the Phase 1 epoch 6
+checkpoint in its original comparison folder. Each batch includes eight
+originals and two edits per method. Four epochs compete against the initial
+weights on class-balanced validation loss. Restarting rebuilds local frames
+and resumes completed epochs from VeriStream/phase2-e6-balanced-v1.
+
 ### Local web preview
+
+The preview also accepts the selected epoch 6 weights from Phase 1 run
+`compare-b12c79163f`. Set `VERISTREAM_CHECKPOINT` to the downloaded
+`selected.pt` and restart the preview. The local UI reads the verified
+revision from X-VeriStream-Checkpoint. The queue retains the v1 family ID.
+Colab reported 210/280 correct at 0.5 on the official c23 test subset,
+including 20 clips previously evaluated during the pilot.
 
 With the preview running on port 8766, open the Vite development app at
 `/#engine`. For demo records the browser retrieves the original MP4 and posts
@@ -191,3 +239,338 @@ scores matched the saved evaluation predictions. A threshold chosen to maximize
 validation accuracy (ties favor fewer false positives, then proximity to 0.5)
 was 0.52585. At that threshold the same test clips yielded 2 false positives
 and 2 detected edits, still 50% accuracy.
+
+## Phase 2.3 held-out video evaluation
+
+Run `python ml_engine/package_phase23.py "E:\Face forenscs" artifacts/ffpp` once from the repository root. Requires the original phase2-manifest.csv, official splits, yunet.onnx and phase22-kaggle.zip. The archive is created exclusively and stays outside Git. The notebook pins the manifest hash for this exact dataset.
+
+Import Phase23-Kaggle.ipynb privately. Attach phase23-test.zip and the Phase 2.2 Version 2 notebook output containing selected.pt and metrics.json together. Use PyTorch, torchvision, OpenCV, NumPy and PyAV with a GPU. Enable Internet if PyAV needs installation. Save & Run All. Keep phase23/test.json and phase23/predictions.csv private. Report the primary threshold 0.48 and the predefined 0.50 reference. Earlier models used this test benchmark. Never tune on it.
+
+Run `python -m unittest discover -s ml_engine -p test_phase23.py` for offline checks.
+
+## Phase 2.4 local web preview
+
+From the repo root run `python ml_engine/v1_preview.py` with torch, torchvision, PyAV, opencv-python-headless, FastAPI and uvicorn installed. The default port is 8766. The historical Phase 2.4 files were artifacts/ffpp/phase22-selected.pt (Kaggle Phase 2.2 Version 2 selected.pt) and artifacts/ffpp/yunet.onnx. Override via VERISTREAM_CHECKPOINT and VERISTREAM_YUNET. Both hashes are checked on startup. Phase 3.11 changes the default below. Phase 1 and local pilot checkpoints retain their four-frame path.
+
+Run the standard backend and Vite dev server. Open /#engine after signing in. For demo records the browser sends the original through /local-preview. The phase22-epoch3 revision selects the experimental 0.48 cutoff. The signed demo report and the v1 queue schema are unchanged. Persisted queue results lack revision metadata and retain their legacy 0.5 display cutoff. Do not use these for Phase 2.4 decisions until the contract is coordinated.
+
+The Phase 2.2 decoder requires 8 to 1800 frames in a single H.264 MP4 video stream, up to 32 MiB and 2073600 pixels/frame. It samples eight evenly spaced frames and applies YuNet face cropping with full-frame fallback, then averages logits before softmax. The four web thumbnails are independent. Audio presence only. Scores are uncalibrated. Phase 2.3 test results at 0.48 were 623/700 correct, 29/140 false positives and 48/560 missed edits on FaceForensics++ c23.
+
+Run `python -m unittest discover -s ml_engine -p test_phase24.py` and `python -m unittest discover -s ml_engine -p test_v1_preview.py` with httpx installed.
+
+## Phase 3.1 external evaluation
+
+Run from the repository root with Python 3.11+, torch, torchvision, NumPy, PyAV and opencv-python-headless. Supply the Phase 2.4 assets under artifacts/ffpp or use --assets. Use a fresh private output directory for each run.
+
+```powershell
+python ml_engine/phase31.py E:/Datasets/Celeb-DF-v2.zip artifacts/ffpp/phase31
+python -m unittest discover -s ml_engine -p test_phase31.py
+```
+
+The evaluator verifies the specific v2 archive and extracts the official list and 518 test clips beside it under Celeb-DF-v2. Existing files must match. Source tag 1 denotes genuine media. In predictions.csv, label 1 denotes manipulation. test.json reports primary metrics at 0.48 and a predeclared 0.50 reference. Face coverage is the fraction of sampled frames with a detection. Full frames are used on misses. The offline benchmark uses the Phase 2.3 eight-frame procedure without web upload restrictions. Keep this list out of training and threshold selection.
+
+## Phase 3.2 error analysis
+
+Use the Phase 3.1 environment with a CUDA GPU and a fresh output folder. Keep phase31.py, the extracted test files and artifacts/ffpp/phase31/predictions.csv available.
+
+```powershell
+python ml_engine/phase32.py E:/Datasets/Celeb-DF-v2.zip artifacts/ffpp/phase32
+python ml_engine/report_phase32.py artifacts/ffpp/phase32
+python -m unittest discover -s ml_engine -p test_phase32.py
+```
+
+The audit reproduces the eight-frame run. Histogram bin k counts clips with k frame scores at or above 0.48. The 240 misses included 99 with no such frame and 141 with at least one. Flagging any single frame would also flag 64 additional genuine clips. All 240 had eight detections. Detection alone cannot confirm the correct face was cropped.
+
+The development comparison excludes official filenames and both filename identity IDs present in the test list. Anonymous YouTube identities cannot be verified. This leaves only IDs 59, 60 and 61, so treat the results as exploratory. At 0.48 the baseline, 16 evenly spaced frames and 1.4x wider crop variants detected 12, 10 and 5 of 45 edits, with 1, 0 and 0 false positives in 30 genuine clips. Do not tune on the official audit or reuse this development subset for independent testing. Keep audit.csv, dev.csv and diagnostics.json private.
+
+## Phase 3.3 combined video inputs
+
+Use Python 3.11+ and the standard library. Keep the Phase 3.2 dev.csv, official FF++ splits, local FF++ manifest, videos and Phase 2.2 ZIP. Provide a fresh output directory.
+
+```powershell
+python ml_engine/phase33.py E:/Datasets/Celeb-DF-v2.zip "E:/Face forenscs" artifacts/ffpp artifacts/ffpp/phase33
+python -m unittest discover -s ml_engine -p test_phase33.py
+```
+
+Reuse the private phase22-kaggle input with phase33-addon.zip. Keep both private and follow dataset terms. Read phase33.csv from the add-on. Resolve path under the corresponding source root (ffpp or celeb), verify SHA-256 and use only the assigned split. Label 1 is manipulated. Do not recursively discover training files.
+
+FF++ retains its original train and validation groups. Celeb-DF excludes the official list, prior diagnostic clips, unlinked YouTube originals and any file with either identity and clip number matching a protected key. This intentionally over-excludes possible matches. Reserve clip numbers 0002 and 0007 for validation across all remaining identities. Byte-identical duplicates are quarantined. The split cannot rule out re-encodes, recurring people or shared footage across datasets. Keep DFDC independent for external testing.
+
+phase33_batches.batches(rows, epoch) shuffles deterministically and cycles smaller pools. Each batch has six FF++ and two Celeb-DF videos per class. Expect 480 batches per epoch with repeated minority samples. Evaluate each validation clip once and report each dataset separately.
+
+## Phase 3.4 mixed-dataset fine-tuning
+
+Import Phase34-Kaggle.ipynb privately. Attach the existing phase22-kaggle dataset, phase33-addon.zip and Version 2 outputs from notebook24b1a08f3e. Only use cloud storage permitted by dataset terms. Keep test sets out. Use a CUDA GPU, PyTorch with torch.amp.GradScaler, torchvision, OpenCV, NumPy and PyAV. Enable Internet if PyAV needs installation. The notebook uses one GPU and about 12.35 GB of temporary disk for decoded frames.
+
+Run Save & Run All. Epoch zero evaluates the original weights. The sampler uses 480 batches of 16 with four-clip gradient accumulation microbatches. Augmentation uses clip-consistent horizontal flips, brightness/contrast, blur and JPEG recompression. Each validation source receives equal weight in model selection, and each class equal weight within source. The 0.48 threshold stays fixed. Stop after two unimproved epochs or six epochs total.
+
+Save phase34/metrics.json, phase34/phase34-selected.pt and phase34/phase34-resume.pt. Attach the latest available resume file alongside the three original inputs to restart from that completed epoch. Temporary caches are rebuilt. If an interrupted job loses its outputs, unsaved progress is unavailable. A selected epoch of zero retains the baseline. Evaluate before deployment.
+
+Run python -m unittest discover -s ml_engine -p test_phase34.py with VS_GPU_SMOKE=1 for a two-step local check using private assets, or omit the variable for lightweight tests. Smoke metrics are not benchmark results.
+
+## Phase 3.5 paired evaluation
+
+Use the Phase 3.1 dependencies on CUDA. Put the Phase 3.4 Kaggle outputs (metrics.json, phase34-selected.pt, phase34-resume.pt) and the previous Phase 2.3 predictions (phase23.csv) in artifacts/ffpp/phase34. Keep the existing Phase 2.3 ZIP, Phase 3.1 predictions and extracted Celeb-DF test videos, Phase 3.3 manifest and YuNet weights. Use a fresh output directory each run.
+
+```powershell
+python ml_engine/phase35.py "E:/Face forenscs" E:/Datasets/Celeb-DF-v2.zip artifacts/ffpp/phase35
+python -m unittest discover -s ml_engine -p test_phase35.py
+```
+
+The script checks the selected tensors against the best state in the resume file, verifies test media and rejects exact training or validation duplicates. It reuses the eight-frame procedure, compares decisions at 0.48 and reports 0.50 separately. The paired CSV files contain old and new scores, with class 1 for manipulation. The final test.json includes both datasets. These repeated benchmarks can include familiar identities. Keep the test results out of threshold selection and use a new independent dataset for external assessment.
+
+## Phase 3.6 external DFDC sample evaluation
+
+Run from the repository root with the Phase 3.5 CUDA environment. Keep yunet.onnx, phase22-selected.pt, phase33/phase33.csv and the three Phase 3.4 outputs under artifacts/ffpp as above. Use the original Kaggle train_sample_videos.zip and a fresh output path.
+
+```powershell
+python -B -u ml_engine/phase36.py E:/Datasets/DFDC/train_sample_videos.zip artifacts/ffpp/phase36
+python -B -m unittest discover -s ml_engine -p test_phase36.py
+```
+
+The script pins the local ZIP digest, checks labels and rejects byte-identical duplicates within the sample or against the training and validation manifest. Both models see the same eight video frames. No audio, training or threshold tuning is involved. In predictions.csv, old is the Phase 2.2 score and score is the Phase 3.4 score. Class 1 means manipulated. Wait for test.json before treating the CSV as complete.
+
+Compare balanced accuracy, recall and specificity at the frozen 0.48 threshold. The 0.50 results are a reference. The labeled training sample has 323 manipulated and 77 real videos. Multiple edits can share a source. This sample cannot establish performance on the private competition test set. Keep all outputs local and private.
+
+## Phase 3.7 DFDC error analysis
+
+Use the pinned Phase 3.6 predictions, private weights and original ZIP. Use fresh output paths for each run.
+
+```powershell
+python -B ml_engine/phase37.py E:/Datasets/DFDC/train_sample_videos.zip artifacts/ffpp/phase37
+python -B ml_engine/report_phase37.py artifacts/ffpp/phase37
+```
+
+The replay samples the original eight frames plus eight temporal bin midpoints. It reports mean-logit aggregation on each set and their union at 0.48. The original 400 scores reproduced exactly locally. The extra set alone caught 165/323 edits, the original set caught 155 and their union caught 159. Each strategy produced three false alarms. These are exploratory comparisons on the same sample. Keep the deployed decision rule frozen until validated separately.
+
+See audit.csv and misses.csv for per-video results. Width is the median original crop side in pixels on detected baseline frames. Sharpness is the median Laplacian variance after resizing. Votes count individual frame scores reaching the video cutoff, a diagnostic only. Among 168 misses, 164 had eight face detections and 85 scored below 0.10. A face detection does not establish that the manipulated face was selected. The smallest crop quartile had 54/81 misses. These associations cannot establish causation.
+
+## Phase 3.8 private training preparation
+
+Reuse phase22-kaggle.zip and phase33-addon.zip. The new package holds the combined manifest and only the additional DFDC media. Keep the evaluation sample and training part separate. Use a fresh destination and the CPU environment with NumPy and OpenCV.
+
+```powershell
+python -B ml_engine/phase38.py E:/Datasets/DFDC artifacts/ffpp/phase38 E:/Datasets/DFDC/dfdc_train_part_01.zip
+python -B -m unittest discover -s ml_engine -p test_phase37_38.py
+```
+
+Omit the final ZIP argument for a base-only verification. DFDC selection excludes families linked by filename to sample videos or their originals, duplicate content and exact matches to the sample or base manifest. It chooses one random edit per eligible original with a fixed seed and assigns about 20 percent of families to validation. Source grouping cannot guarantee identity separation or exclude re-encodes.
+
+Use schedule(rows, epoch) on the combined manifest each epoch. The example epoch0.csv contains repeated draws with equal class and dataset weights. For nonblank augment_seed values call augment(rgb_frames, int(seed)) on 320-pixel uint8 RGB crops before normalization. Half of training draws get the same resizing and JPEG settings across a clip. Validate once per untouched validation video. Keep the 400 diagnostic clips out of training and tuning. After adding DFDC, use another unseen dataset for independent evaluation.
+
+## Phase 3.9 Kaggle fine-tuning
+
+Import Phase39-Kaggle.ipynb into a private Kaggle notebook. Attach phase22-kaggle, Phase3.3, the new phase38-addon.zip dataset and the Phase 3.4 output of notebookd5d334dcd9 containing phase34-selected.pt. Attach each once. Keep the 400-video DFDC sample and other test sets out of the notebook.
+
+Select a GPU and use Save & Run All. The notebook uses one GPU, Kaggle PyTorch and torchvision, OpenCV, NumPy and PyAV. Enable Internet for PyAV installation if missing. CPU preprocessing builds a temporary 12 GiB face cache. Startup checks bind the weights, manifest, detector and individual clips to their expected hashes.
+
+Train the last four feature blocks and classifier for up to six epochs, using 960 batches of 18 draws per epoch. Each batch draws three clips per dataset and class. This repeats DFDC videos frequently. Compare per-dataset metrics on 875 validation clips, including only 44 DFDC clips. Epoch 0 retains the starting weights if no epoch improves the mean balanced loss. Early stopping uses patience two.
+
+Save phase39/metrics.json, phase39/phase39-selected.pt and phase39/phase39-resume.pt. Reattach the saved resume file with the original inputs to continue from a completed epoch. The cache is rebuilt. These outputs require separate evaluation before deployment.
+
+Run python -B -m unittest discover -s ml_engine -p test_phase39.py in the ML environment. Set VS_PHASE39_SMOKE=1 for a reduced CPU test using local private archives and the Phase 3.4 checkpoint. Smoke results do not estimate model performance.
+
+## Phase 3.10 local video comparison
+
+Run from the repository root with the Phase 3.9 CPU dependencies, OpenCV and PyAV. Supply the original Kaggle PyTorch checkpoint directly even if the browser named it .zip. Keep the Phase 2.3 test ZIP, YuNet, Phase 3.5 and 3.6 predictions and Phase 3.8 manifest under artifacts/ffpp. Use a fresh destination.
+
+```powershell
+python -B -u ml_engine/phase310.py E:/Datasets "$HOME/Downloads/phase39-selected.zip" artifacts/ffpp/phase310-results
+python -B -m unittest discover -s ml_engine -p test_phase310.py
+```
+
+Phase 3.9 uses eight face crops, CPU FP32 and the frozen 0.48 cutoff. The private per-clip CSVs include prior Phase 2.2 and 3.4 scores from saved runs with different hardware and precision. The script checks label alignment, file hashes, exact training duplicates and DFDC source families. Inspect test.json after completion. Paired changes compare 3.9 to 3.4.
+
+| Video accuracy | Phase 2.2 | Phase 3.4 | Phase 3.9 |
+| --- | ---: | ---: | ---: |
+| FaceForensics++ (700) | 89.00% | 87.00% | 86.29% |
+| Celeb-DF v2 (518) | 50.19% | 65.25% | 79.15% |
+| DFDC sample (400) | 51.50% | 57.25% | 66.00% |
+| Pooled (1618) | 67.31% | 72.68% | 78.99% |
+
+Phase 3.9 missed 278 of 1223 manipulations and flagged 62 of 395 originals. Phase 3.4 missed 395 and flagged 47. All three benchmarks have been used before, including DFDC diagnostics. These results do not establish performance on unseen sources or identities. Keep the test clips out of threshold tuning.
+
+
+## Phase 3.11 local preview
+
+The default is artifacts/ffpp/phase39-selected.pt with artifacts/ffpp/yunet.onnx. Copy the selected Kaggle checkpoint bytes unchanged, even when the browser adds a ZIP extension. The expected SHA-256 is 268fcb593fbcd6112d334566425df8fd03204d30f1d70cb051da24b84b4ad91b. Startup verifies the hash, training parent, epoch, frame count, crop, image size, training threshold and YuNet hash. Only use private weights. Set VERISTREAM_CHECKPOINT to the approved phase22-selected.pt path to roll back. Restart after changing weights.
+
+For the isolated local CPU dependencies, run from the repository root in PowerShell.
+
+```powershell
+$env:PYTHONPATH = "$(Resolve-Path artifacts/ffpp/phase39-deps);$(Resolve-Path artifacts/ffpp/python);$(Resolve-Path artifacts/ffpp/preview-deps);$(Resolve-Path ml_engine)"
+python -B ml_engine/v1_preview.py
+```
+
+The Vite /local-preview proxy forwards the raw score and X-VeriStream-Checkpoint header phase39-epoch3. The existing UI uses 0.50 for this revision, while the benchmark uses 0.48. For example real/114.mp4 scores 0.49372664 and the current UI shows Real. The queue schema carries the v1 model family only. Persisted scores cannot establish a checkpoint revision. Signed demo reports remain separate. Audio presence only. No changes to the platform, contracts or score calibration.
+
+For the private smoke test, add artifacts/ffpp/worker-deps to PYTHONPATH, set VS_PHASE311_SMOKE=1 and run python -B -m unittest test_phase311. Requires Phase 3.10 results, phase23-test.zip, the default checkpoint and YuNet. It uses real model inference with simulated queue and storage.
+
+## Phase 3.12 error analysis
+
+Run python -B ml_engine/phase312.py artifacts/ffpp artifacts/ffpp/phase312 with a fresh destination. Uses pinned Phase 3.10 CSVs and Phase 3.7 DFDC crop measurements. Keep report.json, errors.csv and web-differences.csv private. Errors are measured at 0.48. Web counts apply the 0.50 rule to those same saved scores. Near covers [0.38, 0.58). Extreme means a missed edit below 0.10 or an alarm at or above 0.90. Scores are uncalibrated.
+
+At 0.48, 257 of 278 misses and 39 of 62 false alarms persisted from Phase 3.4. The model corrected 138 misses and eight false alarms, introducing 21 misses and 23 false alarms. It detected faces in all eight frames for 275 misses and every false alarm. This does not prove that the correct face was cropped. Of 129 DFDC misses, 92 scored below 0.10. Among FF++ methods, NeuralTextures had the most misses (30/140). In DFDC, misses by increasing crop width were 40/81, 23/81, 26/81 and 40/80. Sharpness showed no consistent monotonic pattern. These associations do not establish causes.
+
+At 0.50 the same predictions yield 286 misses and 58 false alarms. No threshold was optimized using the test sets. Review face selection and temporal pooling on independent development media before changing the model.
+
+## Phase 3.13 DFDC training expansion
+
+Run from the repository root with the Phase 3.8 environment plus PyAV. Use a fresh output directory. Retain Phase 3.10 prediction files and the Phase 3.8 manifest for overlap checks.
+
+```powershell
+python -B ml_engine/phase313.py "$HOME/Downloads/dfdc_train_part_01.zip" E:/Datasets/DFDC/train_sample_videos.zip artifacts/ffpp/phase313
+python -B -m unittest discover -s ml_engine -p test_phase313.py
+```
+
+The replacement private phase313-addon.zip contains phase313.csv and all 1,372 selected DFDC videos. Reuse the FF++ and Phase 3.3 media separately. Keep Phase 3.8 for reproducibility. The original Phase 3.9 notebook pins the previous manifest and cannot use this package unchanged.
+
+Phase 3.13 adds 1,156 edits from the existing 86 training originals. The combined manifest has 5,522 training and 875 validation videos. All prior rows remain unchanged. The builder checks hashes and reads the first frame and frame count. It does not decode every frame. Exact hashes and family links cannot guarantee disjoint identities or detect every re-encode.
+
+Use family_schedule(rows, epoch) with zero-based epochs. It preserves the six Phase 3.8 class and dataset quotas while cycling uniformly through DFDC training families and then through their edits without replacement until a pool is exhausted. The first schedule contains 17,280 draws and 1,241 distinct DFDC training edits. It is a sampling example only. No model has been trained or evaluated on this expansion.
+
+## Phase 3.14 temporal experiment
+
+Import Phase314-Kaggle.ipynb. Attach private phase22-kaggle, Phase3.3, phase313-addon.zip and Phase 3.9 output containing phase39-selected.pt. Use a GPU and enable Internet if PyAV needs installation. Keep the 400 DFDC sample clips and other test files out. Use Save & Run All.
+
+The frozen EfficientNet encodes eight ordered crops once per session. Only the normalization, bidirectional GRU and residual classifier train. Initial correction is zero. The best mean class-balanced validation loss across three datasets wins, including epoch zero. The expanded data and changed training architecture make this a joint experiment. Separate ablation is needed to attribute gains to temporal modeling.
+
+Keep phase314-selected.pt, phase314-resume.pt and metrics.json private. For recovery attach the saved resume checkpoint with the original inputs. Feature extraction repeats. Do not deploy these new-format weights in the current preview.
+
+Run python -B -m unittest discover -s ml_engine -p test_phase314.py with VS_PHASE314_SMOKE=1 for a reduced CPU check using the private local inputs. Dependencies include PyTorch, torchvision, OpenCV, NumPy and PyAV.
+
+## Phase 3.15 BiGRU benchmark
+
+Copy the Phase 3.14 resume checkpoint unchanged to artifacts/ffpp/phase314-resume.pt. Use the Phase 3.10 CPU environment, inputs and saved results plus phase313/phase313.csv. Run each dataset separately (they can run in parallel), then merge.
+
+```powershell
+python -B -u ml_engine/phase315.py run ffpp E:/Datasets artifacts/ffpp/phase314-resume.pt artifacts/ffpp/phase315
+python -B -u ml_engine/phase315.py run celeb E:/Datasets artifacts/ffpp/phase314-resume.pt artifacts/ffpp/phase315
+python -B -u ml_engine/phase315.py run dfdc E:/Datasets artifacts/ffpp/phase314-resume.pt artifacts/ffpp/phase315
+python -B ml_engine/phase315.py merge artifacts/ffpp/phase315
+python -B -m unittest discover -s ml_engine -p test_phase315.py
+```
+
+This tests the trained epoch 2 weights, which validation loss rejected in favour of epoch 0. The script recomputes each Phase 3.9 score from the same frames and stops if it differs from the saved one. All 1,618 matched exactly. Cutoff 0.48.
+
+| Test set | Accuracy 3.9 | BiGRU | Balanced accuracy 3.9 | BiGRU | ROC-AUC 3.9 | BiGRU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FaceForensics++ (700) | 86.29% | 86.57% | 83.66% | 81.16% | 0.924 | 0.920 |
+| Celeb-DF v2 (518) | 79.15% | 78.76% | 80.64% | 79.14% | 0.902 | 0.884 |
+| DFDC sample (400) | 66.00% | 70.50% | 75.49% | 74.32% | 0.813 | 0.813 |
+| Pooled (1618) | 78.99% | 80.10% | 80.79% | 79.21% | 0.887 | 0.882 |
+
+Missed edits fell from 278 to 233 while false alarms rose from 62 to 89. Pooled class-balanced log loss worsened from 0.671 to 1.136. The BiGRU shifts scores toward manipulated without improving separation. The pooled accuracy gain reflects a test mix that is 76% manipulated. Phase 3.9 stays the default. These benchmarks have been reused and cannot establish performance on unseen sources. Do not tune on them.
+
+## Phase 3.18 independent test
+
+The sample, cutoff and metrics were committed before download. Google's DeepFakeDetection c23 videos (28 actors) come from the FaceForensics++ server under its terms of use. `fetch` needs only the standard library, about 5.2 GB of disk and can be rerun after an interruption. Scoring uses the Phase 3.10 CPU environment. Run the three shards separately, in parallel if wanted. A stopped shard resumes.
+
+```powershell
+python ml_engine/phase318.py fetch E:/Datasets/DFD
+python -B -u ml_engine/phase318.py run E:/Datasets/DFD artifacts/ffpp/phase318 0
+python -B -u ml_engine/phase318.py run E:/Datasets/DFD artifacts/ffpp/phase318 1
+python -B -u ml_engine/phase318.py run E:/Datasets/DFD artifacts/ffpp/phase318 2
+python -B ml_engine/phase318.py merge artifacts/ffpp/phase318
+python -B -m unittest discover -s ml_engine -p test_phase318.py
+```
+
+Phase 3.9 at the frozen 0.48 cutoff, on 356 originals and 357 edits:
+
+| Measure | Result |
+| --- | ---: |
+| Accuracy | 71.95% |
+| Balanced accuracy (95% interval) | 71.93% (67.9 to 76.0) |
+| Edits caught | 315/357 (88.24%) |
+| Originals wrongly flagged | 158/356 (44.38%) |
+| ROC-AUC | 0.875 |
+
+Ranking carries over to new footage better than the cutoff does. Of the 158 false alarms, 98 scored at or above 0.90, so a small cutoff change would not remove them. Flagged originals ranged from 1/18 (secret conversation) to 20/28 (walk down hall). Treat a "fake" result on unfamiliar footage as unreliable.
+
+Two changes were made after download and before any scores were viewed. One edit has only six frames and cannot supply eight. Seven two-person originals are listed once per actor as identical files, so one copy counts. The interval resamples target actors and does not model the second person in a clip. The set dates from 2019, uses paid actors and one family of face swaps, and shares a publisher with FaceForensics++. It does not measure performance on recent generators. Do not tune on it.
+
+## Phase 3.19 false alarm diagnosis and small trials
+
+`phase319_cache.py` caches eight face crops for the validation clips, a balanced training subset and 230 genuine Celeb-DF YouTube clips that were never used in training. They serve as unfamiliar development footage. No test clips are read. Phase 3.9 flagged 20.9% of the YouTube clips. It flagged 32.5% of the third with the smallest faces and 11.8% of the third with the largest. Blurrier clips were also flagged more often. This is an association, not a proven cause.
+
+`phase319_pilot.py` then fine-tuned Phase 3.9 for 25 CPU minutes per recipe. `plain` adds stronger resizing, compression and lighting changes. `blend` also adds edits made from the genuine training clips (`self_blend.py`). Results on 230 YouTube, 196 genuine validation and 679 manipulated validation clips:
+
+| Model | YouTube AUC | Validation AUC | YouTube flagged when 90% of edits are caught |
+| --- | ---: | ---: | ---: |
+| Phase 3.9 | 0.925 | 0.948 | 24.8% |
+| `plain` | 0.919 | 0.945 | 22.2% |
+| `blend` | 0.872 | 0.926 | 34.8% |
+
+YouTube AUC compares those clips with the manipulated validation clips. The `plain` difference from Phase 3.9 is within bootstrap noise. Neither recipe is adopted. These are short trials with training subsets and different step counts, so they do not rule out longer training.
+
+### Published GenD weights
+
+`clip_detector.py` rebuilds the published [GenD](https://arxiv.org/abs/2508.06248) CLIP ViT-L/14 detector (weights MIT, 1.22 GB) without running downloaded code. `phase319_clip_score.py` scored 766 cached development clips: 230 genuine YouTube, 196 genuine validation and 340 manipulated validation (every second one). Each model's cutoff was set to catch 90% of these same edits.
+
+| Model | YouTube AUC | Validation AUC | YouTube flagged | Validation flagged |
+| --- | ---: | ---: | ---: | ---: |
+| Phase 3.9 | 0.916 | 0.940 | 29.1% | 18.9% |
+| GenD | 0.904 | 0.970 | 31.3% | 6.1% |
+| Mean of both | 0.935 | 0.974 | 13.5% | 4.1% |
+
+The mean uses scores standardized on these clips. Its AUC gains over Phase 3.9 exclude zero in a clip bootstrap (YouTube +0.007 to +0.032). At its own 0.5 cutoff GenD flags 50.0% of the YouTube clips, 70.1% in the third with the smallest faces, and it is weak on DFDC (AUC 0.839 on 33 clips). These are development results with cutoffs chosen on the same clips, not a test. GenD was trained on FaceForensics++, so its FaceForensics++ results are not independent. Its authors also selected models on Celeb-DF++ and other sets. Overlap with these Celeb-DF clips was not checked. CPU scoring took about six seconds per video. Phase 3.9 stays the default.
+
+### Kaggle fine-tuning
+
+`Phase319-Kaggle.ipynb` fine-tunes GenD on the Phase 3.9 training split. Only layer normalization and the classifier train. Each edit is paired with the genuine clip it was made from and both get the same degradation, including small and blurry faces. It needs a T4 GPU, Internet and the first three Phase 3.9 inputs. The Kaggle run completed eight epochs and kept epoch 8 (mean balanced validation loss 0.344 to 0.229). Results on the same 766 development clips, each model set to catch 90% of the edits:
+
+| Model | YouTube AUC | Validation AUC | YouTube flagged | Validation flagged |
+| --- | ---: | ---: | ---: | ---: |
+| Phase 3.9 | 0.916 | 0.940 | 29.1% | 18.9% |
+| Fine-tuned GenD | 0.946 | 0.975 | 16.1% | 4.1% |
+| Mean of both | 0.951 | 0.975 | 10.0% | 3.6% |
+
+The validation clips also selected the epoch. The fine-tuned model still flags 29.9% of the YouTube third with the smallest faces at its own cutoff. Reproduce with:
+
+```powershell
+python -B -u ml_engine/phase319_clip_score.py artifacts/ffpp/gend/model.safetensors artifacts/ffpp/phase319/scores/tuned.csv phase319-selected.pt
+python -B -m unittest discover -s ml_engine -p "test_phase319.py"
+python -B -m unittest discover -s ml_engine -p "test_clip_detector.py"
+```
+
+## Phase 3.20 frozen average
+
+`phase320.py` averages Phase 3.9 and the fine-tuned GenD model: `margin39/8 + margin_clip/2.8`, manipulated at 0.45 or above. Margins are manipulated minus genuine logits. The scales and cutoff were chosen on the 766 development clips, where the rule catches 87.9% of edits and flags 6.1% of YouTube and 2.0% of validation originals. They were committed before any test clip was scored.
+
+The test is the Phase 3.18 DeepFakeDetection sample. This is its second use. Neither model was trained or tuned on it, but its Phase 3.9 false alarm rate motivated this work, so it is not a fully fresh test. The primary measure is balanced accuracy against Phase 3.9 on the same clips, with intervals that resample actors.
+
+```powershell
+python -B -u ml_engine/phase320.py run E:/Datasets/DFD artifacts/ffpp/phase320
+python -B ml_engine/phase320.py merge artifacts/ffpp/phase320
+python -B -m unittest discover -s ml_engine -p test_phase320.py
+```
+
+Results on 356 originals and 357 edits, single run at the committed settings:
+
+| Measure | Phase 3.9 | Average | Change (95% interval, actors resampled) |
+| --- | ---: | ---: | ---: |
+| Accuracy | 71.95% | 91.44% | |
+| Balanced accuracy | 71.93% | 91.45% | +15.3 to +23.4 points |
+| Originals wrongly flagged | 158/356 (44.38%) | 14/356 (3.93%) | -47.2 to -32.8 points |
+| Edits caught | 315/357 (88.24%) | 310/357 (86.83%) | -3.8 to +0.9 points |
+| ROC-AUC | 0.875 | 0.955 | |
+
+The rerun reproduced every Phase 3.18 score within 1e-7. The fine-tuned model alone has the higher AUC (0.967). That was seen after the test and does not change the frozen rule. In the secret conversation scene the average caught only 9 of 17 edits. The limits listed for Phase 3.18 still apply: 2019 face swaps, paid actors and a shared publisher with FaceForensics++. Do not tune on this result.
+
+### Reused Phase 3.10 clips
+
+The same frozen rule on the 1,618 older test clips, scored on a GTX 1650 Ti in full precision. All Phase 3.9 verdicts matched Phase 3.10.
+
+| Clips | Accuracy 3.9 | Accuracy average | Edits caught 3.9 | Edits caught average | Originals flagged 3.9 | Originals flagged average |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FaceForensics++ (700) | 86.29% | 90.14% | 493/560 | 495/560 | 29/140 | 4/140 |
+| Celeb-DF v2 (518) | 79.15% | 86.68% | 258/340 | 275/340 | 26/178 | 4/178 |
+| DFDC sample (400) | 66.00% | 56.25% | 194/323 | 150/323 | 7/77 | 2/77 |
+| Pooled (1618) | 78.99% | 80.66% | 945/1223 | 920/1223 | 62/395 | 10/395 |
+
+Pooled ROC-AUC rose from 0.887 to 0.950 and balanced accuracy from 80.8% to 86.4%. The average is worse on DFDC, where it misses more than half of the edits even though its DFDC AUC rose from 0.813 to 0.898. The cutoff suits the other sources better than DFDC. These clips were reused and must not be used to move it.
+
+```powershell
+$env:VS_DEVICE = "cuda"   # optional, needs a CUDA build of PyTorch
+python -B -u ml_engine/phase320.py bench E:/Datasets artifacts/ffpp/phase320
+```
