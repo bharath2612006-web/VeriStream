@@ -4,7 +4,7 @@ import wave
 
 import numpy as np
 
-from audio_features import RATE, SAMPLES, augment, codec, decode, half, window
+from audio_features import RATE, SAMPLES, augment, balance, codec, decode, half, window
 
 
 def tone(seconds, rate=RATE, channels=1):
@@ -51,6 +51,16 @@ class AudioFeaturesTest(unittest.TestCase):
             self.assertTrue(np.array_equal(y,augment(x,seed)))
             self.assertEqual((y.dtype,len(y)),(np.float32,len(x)))
             self.assertTrue(np.isfinite(y).all() and np.abs(y).max()<=1)
+
+    def test_balance_changes_tone_only(self):
+        x = decode(tone(4))[:SAMPLES]
+        x = x+.1*np.random.default_rng(0).standard_normal(SAMPLES).astype(np.float32)
+        a, b = balance(x,1), balance(x,2)
+        self.assertTrue(np.array_equal(a,balance(x,1)))
+        self.assertFalse(np.allclose(a,b))
+        self.assertEqual((a.dtype,len(a)),(np.float32,SAMPLES))
+        self.assertTrue(np.abs(a).max()<=1)
+        self.assertAlmostEqual(peak(a),440,delta=3)
 
     def test_speaker_halves_are_fixed(self):
         self.assertEqual({half(s) for s in ("a","b","c","d","e","f","g","h")},{"tune","test"})

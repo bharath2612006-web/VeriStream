@@ -4,8 +4,9 @@ python audio_detector.py tune CACHE OUT     compare training recipes on the In-t
 python audio_detector.py freeze CACHE OUT RECIPE    train the chosen recipe and fix its cutoff
 python audio_detector.py test CACHE OUT     score the held-out speakers once
 
-Recipes: asv (ASVspoof only) and asv+wild (also the tuning speakers). Every tuning score comes from a
-model that did not train on that speaker.
+Recipes: asv (ASVspoof only), asv+wild (also the tuning speakers) and asv+wild-aug (also altered copies of
+them). Every tuning score comes from a model that did not train on that speaker. Clips are scored as published
+and altered, because tone balance alone separates much of In-the-Wild.
 """
 import csv
 import hashlib
@@ -18,7 +19,9 @@ import torch
 from torch import nn
 
 SEEDS, FOLDS, STEPS, BATCH = (1,2,3), 4, 1500, 256
-RECIPES = ("asv","asv+wild")
+RECIPES = ("asv","asv+wild","asv+wild-aug")
+VIEWS = ("","-aug")
+NAMES = {"":"published","-aug":"altered"}
 
 
 class Detector(nn.Module):
@@ -65,7 +68,7 @@ def fold(speaker):
 
 
 def train(sources, seed, device):
-    """sources: (features, labels, groups). Each source and class has equal weight, and groups within it too."""
+    """sources: (features, labels, groups). Label -1 leaves a clip out. Each source and class has equal weight, and groups within it too."""
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     draws = []
@@ -103,13 +106,30 @@ def arrays(rows, group):
     return np.array([int(r["label"]) for r in rows]), np.array([r[group] or r["speaker"] for r in rows])
 
 
-def sources(cache, wild=None):
-    """Clean and augmented ASVspoof training clips, grouped by attack system. wild adds In-the-Wild clips."""
+def sources(cache, wild=()):
+    """Clean and augmented ASVspoof training clips, grouped by attack system. wild adds In-the-Wild sources."""
     result = []
     for name in ("train","train-aug"):
         x, rows = load(cache,name)
         result.append((np.asarray(x),*arrays([dict(r,system=r["system"].strip("-")) for r in rows],"system")))
-    return result+([wild] if wild else [])
+    return result+list(wild)
+
+
+def wild_sources(recipe, views, y, g, keep):
+    """The In-the-Wild sources of a recipe, limited to the clips in keep."""
+    used = dict(zip(RECIPES,((),VIEWS[:1],VIEWS),strict=True))[recipe]
+    return [(views[v],np.where(keep,y,-1),g) for v in used]
+
+
+def both_views(cache, name):
+    """Published and altered features of the same clips."""
+    views, rows = {}, None
+    for v in VIEWS:
+        x, r = load(cache,name+v)
+        if rows not in (None,r):
+            raise ValueError("The altered clips do not match")
+        views[v], rows = np.asarray(x), r
+    return views, rows
 
 
 def by_speaker(rows, flagged):
@@ -131,42 +151,47 @@ def summary(rows, s, cut):
                 per_speaker=by_speaker(rows,flagged))
 
 
-def held_out_scores(cache, recipe, x, rows, device):
-    """Tuning scores. asv+wild leaves out one fold of speakers at a time."""
-    if recipe=="asv":
-        return scores([train(sources(cache),s,device) for s in SEEDS],x,device)
+def held_out_scores(cache, recipe, views, rows, device):
+    """Tuning scores by view. Recipes with In-the-Wild clips leave out one fold of speakers at a time."""
     y, g = arrays(rows,"speaker")
-    folds, result = np.array([fold(s) for s in g]), np.zeros(len(rows),np.float32)
-    base, everything = sources(cache), np.asarray(x)
-    for k in range(FOLDS):
-        keep = folds!=k
-        models = [train([*base,(everything[keep],y[keep],g[keep])],s,device) for s in SEEDS]
-        result[~keep] = scores(models,everything[~keep],device)
+    folds, base = np.array([fold(s) for s in g]), sources(cache)
+    result = {v:np.zeros(len(rows),np.float32) for v in VIEWS}
+    for k in range(FOLDS) if recipe!="asv" else [None]:
+        keep = np.array([f!=k for f in folds])
+        out = ~keep if k is not None else keep
+        models = [train([*base,*wild_sources(recipe,views,y,g,keep)],s,device) for s in SEEDS]
+        for v in VIEWS:
+            result[v][out] = scores(models,views[v][out],device)
     return result
 
 
+def cutoff(y, s):
+    """Equal error point over the published and altered held-out scores together."""
+    s, y = np.concatenate([s[v] for v in VIEWS]), np.tile(y,len(VIEWS))
+    return eer(s[y==0],s[y==1])[1]
+
+
 def tune(cache, out, device):
-    x, rows = load(cache,"itw-tune")
+    views, rows = both_views(cache,"itw-tune")
     y = np.array([int(r["label"]) for r in rows])
     report = {}
     out.mkdir(parents=True,exist_ok=True)
     for recipe in RECIPES:
-        s = held_out_scores(cache,recipe,x,rows,device)
-        np.save(out/f"tune-{recipe}.npy",s)
-        report[recipe] = summary(rows,s,eer(s[y==0],s[y==1])[1])
+        s = held_out_scores(cache,recipe,views,rows,device)
+        np.savez(out/f"tune-{recipe}.npz",**{"view"+v:s[v] for v in VIEWS})
+        report[recipe] = {NAMES[v]:summary(rows,s[v],cutoff(y,s)) for v in VIEWS}
         print(recipe,json.dumps(report[recipe]),flush=True)
     (out/"tune.json").write_text(json.dumps(report,indent=2))
 
 
 def freeze(cache, out, recipe, device):
-    """The cutoff is the equal error point of the held-out tuning scores."""
     if (out/"detector.pt").exists():
         raise ValueError("Already frozen")
-    x, rows = load(cache,"itw-tune")
+    views, rows = both_views(cache,"itw-tune")
     y, g = arrays(rows,"speaker")
-    s = np.load(out/f"tune-{recipe}.npy")
-    cut = eer(s[y==0],s[y==1])[1]
-    wild = (np.asarray(x),y,g) if recipe=="asv+wild" else None
+    with np.load(out/f"tune-{recipe}.npz") as f:
+        cut = cutoff(y,{v:f["view"+v] for v in VIEWS})
+    wild = wild_sources(recipe,views,y,g,np.ones(len(y),bool))
     models = [train(sources(cache,wild),seed,device) for seed in SEEDS]
     torch.save(dict(recipe=recipe,cutoff=cut,seeds=SEEDS,models=[{k:v.cpu() for k,v in m.state_dict().items()} for m in models]),out/"detector.pt")
     print("frozen",recipe,cut,hashlib.sha256((out/"detector.pt").read_bytes()).hexdigest())
@@ -181,21 +206,22 @@ def test(cache, out, device):
         model = Detector(m["mean"],m["std"])
         model.load_state_dict(m)
         models.append(model.to(device).eval())
-    x, rows = load(cache,"itw-test")
-    s = scores(models,x,device)
-    np.save(out/"test-scores.npy",s)
-    report = dict(recipe=state["recipe"],**summary(rows,s,state["cutoff"]))
-    # Speakers are resampled whole.
-    rng, y = np.random.default_rng(41), np.array([int(r["label"]) for r in rows])
-    names = np.array([r["speaker"] for r in rows])
+    views, rows = both_views(cache,"itw-test")
+    y, names = arrays(rows,"speaker")
     index = {n:np.flatnonzero(names==n) for n in np.unique(names)}
-    draws = []
-    for _ in range(1000):
-        i = np.concatenate([index[n] for n in rng.choice(list(index),len(index))])
-        f = s[i]>=state["cutoff"]
-        draws.append((f[y[i]==1].mean(),f[y[i]==0].mean(),(f==y[i]).mean()))
-    for k,v in zip(("caught","flagged_real","accuracy"),np.quantile(draws,[.025,.975],axis=0).T,strict=True):
-        report[k+"_95"] = v.tolist()
+    report = dict(recipe=state["recipe"])
+    for v in VIEWS:
+        s = scores(models,views[v],device)
+        np.save(out/f"test-scores{v}.npy",s)
+        r = report[NAMES[v]] = summary(rows,s,state["cutoff"])
+        # Speakers are resampled whole.
+        rng, draws = np.random.default_rng(41), []
+        for _ in range(1000):
+            i = np.concatenate([index[n] for n in rng.choice(list(index),len(index))])
+            f = s[i]>=state["cutoff"]
+            draws.append((f[y[i]==1].mean(),f[y[i]==0].mean(),(f==y[i]).mean()))
+        for k,q in zip(("caught","flagged_real","accuracy"),np.quantile(draws,[.025,.975],axis=0).T,strict=True):
+            r[k+"_95"] = q.tolist()
     (out/"test.json").write_text(json.dumps(report,indent=2))
     print(json.dumps(report,indent=2))
 

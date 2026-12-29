@@ -1,9 +1,10 @@
 """Phase 4.1: cache XLS-R speech features for the audio detector.
 
-python audio_features.py AUDIO OUT SET    SET: train, train-aug, dev, itw-tune or itw-test
+python audio_features.py AUDIO OUT SET    SET: train, dev, itw-tune or itw-test, or one with -aug
 
 Every clip becomes the time average of all 25 hidden layers over four seconds of 16 kHz mono audio.
 In-the-Wild speakers are divided by a fixed hash of the name. Score itw-test only with a frozen detector.
+Altered In-the-Wild clips (-aug) also get a random tone balance, because tone balance alone separates much of that set.
 """
 import csv
 import hashlib
@@ -85,15 +86,25 @@ def augment(x, seed):
     return np.clip(x,-1,1).astype(np.float32)
 
 
+def balance(x, seed):
+    """Random smooth equalizer, about 6 dB either way over nine points, so average tone colour says little."""
+    rng = np.random.default_rng(seed)
+    f = np.fft.rfftfreq(len(x),1/RATE)
+    gain = np.interp(np.log2(np.maximum(f,60)),np.linspace(np.log2(60),np.log2(RATE/2),9),rng.normal(0,6,9))
+    y = np.fft.irfft(np.fft.rfft(x)*10**(gain/20),len(x))
+    return (y/max(1,np.abs(y).max())).astype(np.float32)
+
+
 def rows(audio, name):
     """Clip list with label 1 for synthetic speech, and the archive that holds it."""
+    name = name.removesuffix("-aug")
     if name.startswith("itw-"):
         archive = zipfile.ZipFile(audio/"in-the-wild/release_in_the_wild.zip")
         with archive.open(WILD+"meta.csv") as f:
             items = [dict(path=WILD+r["file"],label=int(r["label"]=="spoof"),speaker=r["speaker"],system="")
                      for r in csv.DictReader(io.TextIOWrapper(f,"utf8")) if half(r["speaker"])==name[4:]]
         return archive, items
-    part = dict(train=("train","trn"),dev=("dev","trl"))[name.removesuffix("-aug")]
+    part = dict(train=("train","trn"),dev=("dev","trl"))[name]
     archive = zipfile.ZipFile(audio/"asvspoof2019/LA.zip")
     text = archive.read(f"LA/ASVspoof2019_LA_cm_protocols/ASVspoof2019.LA.cm.{part[0]}.{part[1]}.txt").decode()
     items = []
@@ -149,7 +160,9 @@ def main(audio, out, name):
 
     def load(i, blob):
         x = window(decode(blob),np.random.default_rng([41,i]) if train else None)
-        return augment(x,[42,i]) if name.endswith("-aug") else x
+        if not name.endswith("-aug"):
+            return x
+        return augment(x if train else balance(x,[43,i]),[42,i])
     with ThreadPoolExecutor(3) as pool, torch.inference_mode():
         batches = [range(a,min(a+BATCH,len(items))) for a in range(first,len(items),BATCH)]
         # Archive reads stay on this thread. Decoding runs one batch ahead.
