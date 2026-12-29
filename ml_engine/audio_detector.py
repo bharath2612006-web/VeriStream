@@ -75,6 +75,8 @@ def train(sources, seed, device):
     for x,y,g in sources:
         for label in (0,1):
             index = np.flatnonzero(y==label)
+            if not len(index):
+                continue
             _, inverse, counts = np.unique(g[index],return_inverse=True,return_counts=True)
             # Square root keeps one prolific speaker or system from dominating without overusing tiny groups.
             weight = 1/np.sqrt(counts[inverse])
