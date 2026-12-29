@@ -607,3 +607,17 @@ python -B ml_engine/audio_detector.py freeze artifacts/audio artifacts/audio/det
 python -B ml_engine/audio_detector.py test artifacts/audio artifacts/audio/detector
 python -B -m unittest discover -s ml_engine -p "test_audio_*.py"
 ```
+
+Results on the 28 unheard speakers, single run with the frozen detector. Intervals resample whole speakers.
+
+| Measure | Published clips | Altered copies |
+| --- | ---: | ---: |
+| Accuracy | 98.46% (95.4 to 99.7) | 98.06% (95.3 to 99.2) |
+| Synthetic clips caught | 3422/3623 (94.45%; 85.1 to 99.5) | 3384/3623 (93.40%; 84.9 to 98.2) |
+| Genuine clips flagged | 18/10636 (0.17%; 0.02 to 0.65) | 38/10636 (0.36%; 0.13 to 1.11) |
+| ROC-AUC | 0.997 | 0.995 |
+| Mean over speakers, caught / flagged | 90.96% / 0.71% | 90.09% / 1.34% |
+
+Four speakers hold 195 of the 201 missed clips: Robert Kardashian (0 of 40 caught), Adam Driver (28 of 137), Donald Trump (114 of 155) and Nick Offerman (6 of 11). The collection does not name its generators, so the cause is unknown. One possibility is a generator that the training speakers lack. Pooled accuracy hides this: on an unfamiliar kind of fake, the detector can miss nearly everything.
+
+These speakers are now used. Do not tune on them. Deepfake-Eval-2024 audio is the planned test on unfamiliar sources and may only be used for evaluation.
