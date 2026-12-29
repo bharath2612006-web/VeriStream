@@ -41,7 +41,6 @@ export default function LogPage() {
     <>
       <section className="band">
         <div className="wrap">
-          <div className="eyebrow">Transparency log</div>
           <h1>A public record that cannot be quietly rewritten</h1>
           <p className="lead">
             Every credential is a leaf in an append-only Merkle tree, built exactly as Certificate Transparency builds the logs that keep the web's HTTPS certificates honest
@@ -54,7 +53,7 @@ export default function LogPage() {
         <div className="wrap stack">
           {sth && (
             <div className="figs">
-              <div className="fig y">
+              <div className="fig">
                 <b>{sth.tree_size}</b>
                 <span>entries in the log</span>
               </div>
@@ -178,7 +177,6 @@ function TamperDemo({ leaves }: { leaves: Bytes[] }) {
     <section className="band dark">
       <div className="wrap split">
         <div>
-          <div className="eyebrow">Try to cheat</div>
           <h2>What if the log operator edits an old entry?</h2>
           <p className="lead">
             Pick an entry. We simulate a dishonest operator who rewrites it, then asks your browser to accept the new tree. Your browser still holds the old tree head of size{" "}
@@ -200,7 +198,7 @@ function TamperDemo({ leaves }: { leaves: Bytes[] }) {
                 ))}
               </select>
             </label>
-            <button className="btn yellow" onClick={run}>
+            <button className="btn" onClick={run}>
               Run the attack
             </button>
           </div>

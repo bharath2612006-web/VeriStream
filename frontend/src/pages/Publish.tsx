@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useApp } from "../App";
 import { createIdentity, forgetIdentity, identityKeyId } from "../core/identity";
 import { PublishResult, Step, publish } from "../core/pipeline";
-import { CopyButton, DropZone, Hash, Json, Steps, fmtTime } from "../ui/components";
+import { CopyButton, DropZone, Hash, Icon, Json, Steps, fmtTime } from "../ui/components";
 
 export default function PublishPage() {
   const { ledger, identity, setIdentity, model, bump } = useApp();
@@ -51,11 +51,10 @@ export default function PublishPage() {
     <>
       <section className="band">
         <div className="wrap">
-          <div className="eyebrow">Publish</div>
-          <h1>Sign an image before it leaves your hands</h1>
+          <h1>Sign a photo before you share it</h1>
           <p className="lead">
-            Your browser hashes the file, computes its fingerprints, signs a manifest with your private key and appends it to the public transparency log. The image itself is
-            never uploaded: the log only receives hashes, a 1280-number embedding, a tiny thumbnail and a preview.
+            Anyone who receives a copy can then check it against yours, even after it was compressed or cropped. The photo stays on this device. Only its signature,
+            fingerprints and a small preview go to the public log.
           </p>
         </div>
       </section>
@@ -64,7 +63,7 @@ export default function PublishPage() {
         <div className="wrap grid pubgrid">
           <div className="card">
             <div className="card-head">
-              <h3>1 · Publisher key</h3>
+              <h3>1. Who is signing</h3>
               {identity && <span className="pill ok">Ready</span>}
             </div>
             {identity ? (
@@ -109,7 +108,7 @@ export default function PublishPage() {
                   <input id="pub-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Campus Daily photo desk" maxLength={60} />
                 </label>
                 <button className="btn" type="submit">
-                  Generate Ed25519 key pair
+                  Create my signing key
                 </button>
                 <p className="muted small">In production this key would live in a hardware security module, a phone's secure enclave, or a camera's signing chip.</p>
               </form>
@@ -118,10 +117,10 @@ export default function PublishPage() {
 
           <div className="card">
             <div className="card-head">
-              <h3>2 · Image and claim</h3>
+              <h3>2. What you are signing</h3>
             </div>
             <div className="grid g2" style={{ alignItems: "start" }}>
-              <div>{url ? <div className="frame"><img src={url} alt="Selected" /></div> : <DropZone onFile={pick} compact label="Choose an image" />}
+              <div>{url ? <div className="frame"><img src={url} alt="Selected" /></div> : <DropZone onFile={pick} compact label="Drop a photo here" />}
                 {url && <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => { setFile(null); setUrl(""); setDone(null); }}>Choose another</button>}
               </div>
               <div className="stack">
@@ -150,7 +149,7 @@ export default function PublishPage() {
               <span className="muted small">
                 {!identity ? "Create a publisher key first." : !file ? "Choose an image to sign." : !model.ready ? "Waiting for the model to load…" : "Ready to sign and log."}
               </span>
-              <button className="btn yellow" disabled={!identity || !file || !model.ready || busy || !ledger} onClick={go}>
+              <button className="btn" disabled={!identity || !file || !model.ready || busy || !ledger} onClick={go}>
                 {busy ? <><span className="spinner" /> Signing…</> : "Sign and publish"}
               </button>
             </div>
@@ -167,17 +166,13 @@ export default function PublishPage() {
       {done && (
         <section className="band">
           <div className="wrap stack">
-            <div className="verdict original">
-              <div className="icon">✓</div>
+            <div className="verdict ok">
+              <div className="icon">{Icon.check}</div>
               <div>
-                <h2>Published as log entry #{done.record.index}</h2>
+                <h2>Signed and published</h2>
                 <p>
-                  Anyone can now verify this image, or any copy of it, against your signature. Try sending a screenshot or a cropped version through the Verify page.
+                  It is entry #{done.record.index} in the public log. To see it work, <a href="#verify">check a cropped or edited copy</a>.
                 </p>
-              </div>
-              <div className="figure">
-                <b>{done.sth.tree_size}</b>
-                <span>entries in the log</span>
               </div>
             </div>
             <div className="grid g2">

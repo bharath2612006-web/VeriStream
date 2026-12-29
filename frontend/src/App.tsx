@@ -8,6 +8,7 @@ import PublishPage from "./pages/Publish";
 import LogPage from "./pages/Log";
 import LabPage from "./pages/Lab";
 import HowPage from "./pages/How";
+import LibraryPage from "./pages/Library";
 
 interface Ctx {
   ledger: Ledger | null;
@@ -16,17 +17,24 @@ interface Ctx {
   model: { ready: boolean; progress: number; error?: string; backend?: string };
   bump: () => void; // signal that the log changed
   version: number;
+  pending: File | null; // an image another page wants checked
+  setPending: (f: File | null) => void;
 }
 
 const AppCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useApp = () => useContext(AppCtx);
 
 const NAV = [
-  ["verify", "Verify"],
+  ["verify", "Check"],
+  ["library", "Library"],
   ["publish", "Publish"],
-  ["log", "Transparency log"],
-  ["lab", "Model lab"],
   ["how", "How it works"],
+] as const;
+
+const LEARN = [
+  ["how", "Overview"],
+  ["log", "Public log"],
+  ["lab", "AI model"],
 ] as const;
 
 export default function App() {
@@ -35,6 +43,7 @@ export default function App() {
   const [identity, setIdentity] = useState<Identity | null>(loadIdentity());
   const [model, setModel] = useState<Ctx["model"]>({ ready: false, progress: 0 });
   const [version, setVersion] = useState(0);
+  const [pending, setPending] = useState<File | null>(null);
 
   useEffect(() => {
     connectLedger().then(setLedger);
@@ -44,7 +53,8 @@ export default function App() {
   }, []);
 
   const page = route.split("-")[0];
-  const ctx: Ctx = { ledger, identity, setIdentity, model, bump: () => setVersion((v) => v + 1), version };
+  const learning = LEARN.some(([id]) => id === page);
+  const ctx: Ctx = { ledger, identity, setIdentity, model, bump: () => setVersion((v) => v + 1), version, pending, setPending };
 
   return (
     <AppCtx.Provider value={ctx}>
@@ -54,31 +64,37 @@ export default function App() {
             <Logo />
             VeriStream
           </a>
-          <nav className="nav" aria-label="Sections">
+          <nav className="nav" aria-label="Main">
             {NAV.map(([id, label]) => (
-              <a key={id} href={`#${id}`} aria-current={page === id ? "page" : undefined}>
+              <a key={id} href={`#${id}`} aria-current={page === id || (id === "how" && learning) ? "page" : undefined}>
                 {label}
               </a>
             ))}
           </nav>
-          <div className="status" title={model.error ?? ""}>
-            <span className={`dot ${model.ready ? "ok" : model.error ? "" : "busy"}`} />
-            <span className="label">
-              {model.ready ? `Model ready (${model.backend})` : model.error ? "Model failed to load" : `Loading model ${Math.round(model.progress * 100)}%`}
-            </span>
-            <span className="pill">{ledger ? (ledger.mode === "server" ? "Server log" : "Browser log") : "Connecting…"}</span>
-          </div>
         </div>
       </header>
       <main>
-        {page === "publish" ? <PublishPage /> : page === "log" ? <LogPage /> : page === "lab" ? <LabPage /> : page === "how" ? <HowPage /> : <VerifyPage />}
+        {learning && (
+          <div className="wrap">
+            <nav className="subnav" aria-label="How it works">
+              {LEARN.map(([id, label]) => (
+                <a key={id} href={`#${id}`} aria-current={page === id ? "page" : undefined}>
+                  {label}
+                </a>
+              ))}
+            </nav>
+          </div>
+        )}
+        {page === "publish" ? <PublishPage /> : page === "library" ? <LibraryPage /> : page === "log" ? <LogPage /> : page === "lab" ? <LabPage /> : page === "how" ? <HowPage /> : <VerifyPage />}
       </main>
       <footer className="foot">
         <div className="wrap">
-          <span>
-            <b>VeriStream</b> · content credentials that survive the share button. Ed25519 · SHA-256 · RFC 9162 Merkle log · MobileNetV2 embeddings.
+          <span>Images are checked on your device and never uploaded.</span>
+          <span className="status" title={model.error ?? ""}>
+            <span className={`dot ${model.ready ? "ok" : model.error ? "" : "busy"}`} />
+            {model.ready ? "Recognition model ready" : model.error ? "Recognition model failed to load" : `Loading recognition model, ${Math.round(model.progress * 100)}%`}
+            {ledger && (ledger.mode === "server" ? " · shared server log" : " · demo log, stored in this browser")}
           </span>
-          <span>All media is processed on this device. Only fingerprints and signatures reach the log.</span>
         </div>
       </footer>
     </AppCtx.Provider>
