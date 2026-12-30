@@ -707,3 +707,31 @@ python -B ml_engine/audio_phase43.py tune artifacts/audio artifacts/audio/phase4
 python -B ml_engine/audio_phase43.py freeze artifacts/audio artifacts/audio/phase43 real+4.2
 python -B ml_engine/audio_phase43.py test artifacts/audio artifacts/audio/phase43
 ```
+
+Real clips flagged among 79 people never heard in training or tuning, single run with both frozen detectors:
+
+| Test set | People | Clips | Phase 4.2 | Phase 4.3 |
+| --- | ---: | ---: | ---: | ---: |
+| LibriSpeech | 73 | 1460 | 5 (0.3%) | 5 (0.3%) |
+| The same, altered | 73 | 1460 | 5 (0.3%) | 8 (0.5%) |
+| CMU ARCTIC | 6 | 240 | 8 (3.3%) | 0 (0.0%) |
+| The same, altered | 6 | 240 | 13 (5.4%) | 3 (1.3%) |
+
+The test sets of the earlier phases, **reused** and shown only as a check for regressions, as fakes caught / real clips flagged:
+
+| Reused set | Phase 4.2 | Phase 4.3 |
+| --- | ---: | ---: |
+| MLAAD English, 13 tools | 85.4% / 14.3% | 87.3% / 19.8% |
+| The same, altered | 69.2% / 18.0% | 72.6% / 24.4% |
+| ASVspoof 5 | 99.3% / 0.2% | 99.6% / 0.3% |
+| The same, altered | 97.8% / 0.6% | 98.2% / 0.7% |
+| MLAAD German | 78.5% / 2.7% | 83.5% / 3.1% |
+| In-the-Wild | 95.4% / 0.1% | 96.1% / 0.1% |
+| The same, altered | 91.7% / 0.1% | 93.4% / 0.2% |
+
+- **The reader that prompted this phase is not fixed.** Clips of the one real English MLAAD test reader are flagged more often than before, 19.8% against 14.3%. More real voices did not help with this reader.
+- **Most other real voices were already fine.** Phase 4.2 flags 0.8% of the 1,700 new published clips and Phase 4.3 flags 0.3%. The gain comes from the studio recordings. Six studio speakers are too few to say how large it is in general.
+- **More fakes are caught, partly because the detector is more suspicious.** Over the five Phase 4.2 test sets the mean balanced accuracy is 89.3% against 89.5%, so there is no overall gain there. The ranking of MLAAD English clips is slightly worse (ROC-AUC 0.921 against 0.929).
+- LibriSpeech, M-AILABS and ASVspoof 5 all draw on volunteer audiobooks. ASVspoof 5 hides its speakers' names, so some LibriSpeech test readers may be in its training part. CMU ARCTIC is the more independent check.
+
+These test sets are now used. Do not tune on them.
