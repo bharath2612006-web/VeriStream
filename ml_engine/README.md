@@ -674,3 +674,36 @@ Mean balanced accuracy, the primary measure, rose from 79.8% to 89.5%.
 As a check for regressions, both detectors were also run on the 28 In-the-Wild speakers already used in Phase 4.1. Phase 4.2 scores 98.78% on published clips (3455/3623 caught, 6/10636 flagged) against 98.46%, and 97.79% on altered copies against 98.06%.
 
 These test sets are now used. Do not tune on them.
+
+## Phase 4.3 more real voices
+
+Phase 4.2 flagged 14.3% of one real audiobook reader. This phase adds real speech only, from many more people. Splits and the score were committed before any clip was scored.
+
+| Source | Training | Tuning | One final test | Licence |
+| --- | --- | --- | --- | --- |
+| LibriSpeech readers | 251 people, 4,016 clips | 73 people, 1,460 clips | 73 people, 1,460 clips | CC BY 4.0 |
+| CMU ARCTIC studio speakers | 6 people, 360 clips | 6 people, 240 clips | 6 people, 240 clips | Free for any purpose with its copyright notice. Some newer voices carry no licence file of their own. |
+
+The four M-AILABS readers of Phase 4.2 appear only in parts of LibriSpeech that are not used here.
+
+The score is the mean share of fakes caught over the four fake tuning sets, plus one minus the mean share of real clips flagged over all eight sets, halved. A first round trained for 1500 and 4000 steps. It caught more fakes, but also flagged more real speech than Phase 4.2. After seeing that, a second round added shorter training and averages with Phase 4.2, and allowed only cutoffs that flag no more real speech than Phase 4.2. Eight candidates were compared, so the winning score is slightly flattered:
+
+| Candidate | Score | Fakes caught | Real flagged | The same, averaged with Phase 4.2 |
+| --- | ---: | ---: | ---: | ---: |
+| Phase 4.2, frozen cutoff | 0.9295 | 89.8% | 3.9% | |
+| 300 steps | 0.9375 | 91.3% | 3.8% | 0.9385, 90.3% / 2.6% |
+| 700 steps | 0.9353 | 90.9% | 3.9% | 0.9375, 90.4% / 2.8% |
+| 1500 steps | 0.9391 | 91.7% | 3.9% | **0.9394, 91.2% / 3.4%** |
+| 4000 steps | 0.9121 | 86.3% | 3.9% | 0.9300, 89.8% / 3.8% |
+
+The gain is uneven. False alarms on the studio speakers fell from 5.0% to 0.8% and from 11.3% to 4.2% on altered copies, but the one M-AILABS tuning reader rose from 4.3% to 7.8%, and from 8.7% to 11.3%.
+
+The bold candidate was frozen before testing: cutoff 1.3810, `detector.pt` SHA-256 `3b366e136772970b9b53edc076de14cd315655b2dc48053dd6b2427ab9d4aec3`.
+
+```powershell
+python -B ml_engine/audio_sources.py E:/Datasets/Audio   # copy the chosen clips out of the archives
+python -B -u ml_engine/audio_features.py E:/Datasets/Audio artifacts/audio SET   # libri and arctic, each -train, -tune and -test, also with -aug
+python -B ml_engine/audio_phase43.py tune artifacts/audio artifacts/audio/phase43
+python -B ml_engine/audio_phase43.py freeze artifacts/audio artifacts/audio/phase43 real+4.2
+python -B ml_engine/audio_phase43.py test artifacts/audio artifacts/audio/phase43
+```
