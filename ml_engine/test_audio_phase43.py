@@ -47,6 +47,7 @@ class Phase43Test(unittest.TestCase):
         self.assertEqual(q.measure(quiet,3.)["score"],1)
         self.assertEqual(q.measure(noisy,3.)["score"],.75)
         self.assertGreater(q.cutoff(noisy),1)
+        self.assertEqual(q.measure(noisy,q.cutoff(noisy,0.))["mean_flagged"],0)
 
     def test_named_readers_are_left_out(self):
         text = (";ID |SEX| SUBSET |MINUTES| NAME\n14 | F | train-clean-360 | 25.03 | Kristin LeMoine\n1 | F | test-clean | 8.0 | Elizabeth Klett\n"
@@ -78,7 +79,7 @@ class Phase43Test(unittest.TestCase):
 
     def test_run_and_single_test(self):
         steps, seeds, recipes = d.STEPS, d.SEEDS, q.RECIPES
-        d.STEPS, d.SEEDS, q.RECIPES = 40, (1,), {k:(v[0],40) for k,v in recipes.items()}
+        d.STEPS, d.SEEDS, q.RECIPES = 40, (1,), {"real":40}
         try:
             with tempfile.TemporaryDirectory() as t:
                 root, out = Path(t), Path(t)/"out"
@@ -91,7 +92,8 @@ class Phase43Test(unittest.TestCase):
                 d.torch.save(dict(cutoff=0.,models=[model.state_dict()]),root/"phase42/detector.pt")
                 q.tune(root,out,"cpu")
                 self.assertEqual(d.STEPS,40)
-                p.freeze(root,out,"real","cpu")
+                p.freeze(root,out,"real+4.2","cpu")
+                self.assertEqual(len(p.restore(out/"detector.pt","cpu")[0]),2)
                 q.test(root,out,"cpu")
                 report = json.loads((out/"test.json").read_text())["4.3"]
                 self.assertEqual(set(report["new"]),set(q.TEST))

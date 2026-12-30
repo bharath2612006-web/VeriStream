@@ -5,7 +5,9 @@ python audio_phase43.py freeze CACHE OUT RECIPE
 python audio_phase43.py test CACHE OUT       score unheard real speakers once, with Phase 4.2 beside it
 
 The score is the mean share of fakes caught over the four fake tuning sets, plus one minus the mean share of real
-clips flagged over all eight sets with real speech, halved. Every set counts equally. Only the real test speakers are
+clips flagged over all eight sets with real speech, halved. Every set counts equally. The first round (1500 and 4000 steps) caught more fakes but could also flag more real
+speech, so the second round adds shorter training, averages every candidate with Phase 4.2 (+4.2), and only allows
+cutoffs that flag no more real speech than Phase 4.2 does. The best allowed score is frozen. Only the real test speakers are
 new: the fake test sets were used in Phase 4.2 and are reported as reused.
 """
 import sys
@@ -23,7 +25,9 @@ def both(*names):
 
 
 REAL_TRAIN = both("libri-train","arctic-train")
-RECIPES = {"real":(p.RECIPES["both"]+REAL_TRAIN,1500),"real-long":(p.RECIPES["both"]+REAL_TRAIN,4000)}
+SOURCES = p.RECIPES["both"]+REAL_TRAIN
+# Training steps.
+RECIPES = {"real":1500,"real-long":4000,"real-300":300,"real-700":700}
 TUNE = (*p.TUNE,*both("libri-tune","arctic-tune"))
 TEST = both("libri-test","arctic-test")
 REUSED = (*p.TEST,*both("itw-test"))
@@ -43,10 +47,13 @@ def score(scored, cuts):
     return caught, flagged, (caught+1-flagged)/2
 
 
-def cutoff(scored):
+def cutoff(scored, most=1.):
+    """The best score among cutoffs whose mean share of flagged real clips is at most this."""
     cuts = np.unique(np.concatenate([s for _,s in scored.values()]))
     cuts = cuts[np.linspace(0,len(cuts)-1,min(4000,len(cuts))).astype(int)]
-    total = score(scored,cuts)[2]
+    cuts = np.append(cuts,cuts[-1]+1)
+    _, flagged, total = score(scored,cuts)
+    total = np.where(flagged<=most,total,-1)
     best = np.flatnonzero(total>=total.max()-1e-9)
     return float(cuts[best[len(best)//2]])
 
@@ -78,18 +85,23 @@ def tune(cache, out, device):
     out.mkdir(parents=True,exist_ok=True)
     models, state = p.restore(cache/"phase42/detector.pt",device)
     scored = p.score_sets(cache,models,TUNE,device)
-    report = {"4.2 frozen cutoff":measure(scored,state["cutoff"]),"4.2 own cutoff":measure(scored,cutoff(scored))}
-    for k,v in report.items():
-        show(k,v)
-    sources = [p.source(cache,n) for n in RECIPES["real"][0]]
+    report = {"4.2":measure(scored,state["cutoff"])}
+    show("4.2",report["4.2"])
+    sources = None
     steps = d.STEPS
     try:
-        for recipe,(_,d.STEPS) in RECIPES.items():
-            models = [d.train(sources,seed,device) for seed in d.SEEDS]
-            scored = p.score_sets(cache,models,TUNE,device)
-            report[recipe] = measure(scored,cutoff(scored))
-            show(recipe,report[recipe])
-            torch.save(dict(recipe=recipe,cutoff=report[recipe]["cutoff"],models=[{k:v.cpu() for k,v in m.state_dict().items()} for m in models]),out/f"candidate-{recipe}.pt")
+        for recipe,d.STEPS in RECIPES.items():
+            path = out/f"candidate-{recipe}.pt"
+            if path.exists():
+                new = p.restore(path,device)[0]
+            else:
+                sources = sources or [p.source(cache,n) for n in SOURCES]
+                new = [d.train(sources,seed,device) for seed in d.SEEDS]
+            for name,members in ((recipe,new),(recipe+"+4.2",new+models)):
+                scored = p.score_sets(cache,members,TUNE,device)
+                report[name] = measure(scored,cutoff(scored,report["4.2"]["mean_flagged"]))
+                show(name,report[name])
+                torch.save(dict(recipe=name,cutoff=report[name]["cutoff"],models=[{k:v.cpu() for k,v in m.state_dict().items()} for m in members]),out/f"candidate-{name}.pt")
             p.save(out/"tune.json",report)
     finally:
         d.STEPS = steps
