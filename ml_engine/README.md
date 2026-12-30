@@ -738,9 +738,11 @@ These test sets are now used. Do not tune on them.
 
 ## Phase 4.4 fine-tuning the speech model
 
-Phases 4.1 to 4.3 train only a small classifier on fixed XLS-R features, and more data no longer helped. `audio_phase44.py` trains part of XLS-R itself. This needs more than the local 4 GB of graphics memory, so `Phase44-Kaggle.ipynb` runs it on a Kaggle T4. **There are no results yet.**
+Phases 4.1 to 4.3 train only a small classifier on fixed XLS-R features, and more data no longer helped. `audio_phase44.py` trains part of XLS-R itself. This needs more than the local 4 GB of graphics memory, so `Phase44-Kaggle.ipynb` runs it on a Kaggle T4. The `full` recipe has no results yet.
 
-- Two recipes start from the published XLS-R weights and the first classifier of the Phase 4.3 candidate `real`: `norms` trains layer normalization and the classifier (363,034 values), `full` trains every transformer layer with a lower learning rate. Epoch 0 is the starting point to beat.
+- Two recipes start from the published XLS-R weights and the first classifier of the Phase 4.3 candidate `real`: `norms` trains layer normalization and the classifier (363,034 values), `full` trains every transformer layer with a lower learning rate (302,574,106 values). Epoch 0 is the starting point to beat.
+- **`norms` did not help.** The starting point scored 0.9464 on the tuning sets (92.9% caught, 3.6% flagged). Six epochs scored 0.9367 to 0.9410. The later epochs flagged fewer real clips (2.2% to 2.6%) but caught fewer fakes (90.4% to 90.8%). The recipe is dropped from the code, which is in commit `fcd4a0b`.
+- The first run then stopped in `full`, because scoring after the first epoch ran out of GPU memory. Scoring now uses smaller batches, and the notebook first rehearses the whole pipeline for a few steps.
 - The upload holds 32,175 training and 8,584 tuning clips and no test clips. ASVspoof 2019 and In-the-Wild are cut down to at most 8,000 clips each. Batches are half real and half fake.
 - The score and the limit on flagged real speech are those of Phase 4.3. The tuning sets have now guided three phases, so expect the tuning score to be flattering.
 - All earlier test sets are used. A fair final result needs new data, for example Deepfake-Eval-2024.

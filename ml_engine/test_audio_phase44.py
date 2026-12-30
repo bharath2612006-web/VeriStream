@@ -61,11 +61,13 @@ class Phase44Test(unittest.TestCase):
             self.assertNotIn("-test",table)
             r.fit(root/"up",root,out,"cpu")
             history = json.loads((out/"metrics.json").read_text())
-            self.assertEqual({k:len(v) for k,v in history.items()},dict(norms=2,full=2))
-            for recipe,part in (("norms",False),("full",True)):
-                state = torch.load(out/f"best-{recipe}.pt",weights_only=True)["state"]
-                self.assertEqual(any("attention" in n for n in state),part)
-                self.assertFalse(any("feature_extractor" in n for n in state))
+            self.assertEqual({k:len(v) for k,v in history.items()},dict(full=2))
+            state = torch.load(out/"best-full.pt",weights_only=True)["state"]
+            self.assertTrue(any("attention" in n for n in state))
+            self.assertFalse(any("feature_extractor" in n for n in state))
+            with mock.patch.object(r,"fit",lambda *a:self.assertEqual((r.EPOCHS,r.STEPS,r.EVERY),(2,8,40))):
+                r.rehearse()
+            self.assertEqual((r.EPOCHS,r.STEPS,r.EVERY),(1,3,1))
             (root/"up/clips.bin").write_bytes(b"cut")
             with self.assertRaises(ValueError):
                 r.fit(root/"up",root,out,"cpu")

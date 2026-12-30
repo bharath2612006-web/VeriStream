@@ -59,9 +59,8 @@ class FreshTest(unittest.TestCase):
             old = d.Detector(torch.zeros(25,1024),torch.ones(25,1024)).state_dict()
             for folder in ("phase42","phase43"):
                 torch.save(dict(cutoff=0.,models=[old]),root/folder/"detector.pt")
-            for recipe,gap in (("norms",0),("full",9)):
-                torch.save(dict(epoch=2),kaggle/f"best-{recipe}.pt")
-                np.savez(kaggle/f"scores-{recipe}-2.npz",**{n:np.array([gap*(int(v["label"])-.5) for v in d.load(root,n)[1]]) for n in q.TUNE})
+            torch.save(dict(epoch=2),kaggle/"best-full.pt")
+            np.savez(kaggle/"scores-full-2.npz",**{n:np.array([9*(int(v["label"])-.5) for v in d.load(root,n)[1]]) for n in q.TUNE})
             a.choose(root,kaggle,out,"cpu")
             self.assertEqual(json.loads((out/"choice.json").read_text())["recipe"],"full")
             with self.assertRaises(ValueError):
@@ -77,7 +76,7 @@ class FreshTest(unittest.TestCase):
             for folder in ("phase42","phase43"):
                 torch.save(dict(cutoff=0.,models=[head]),root/folder/"detector.pt")
             model = r.Listener(tiny(None),head)
-            names = model.trainable("full")
+            names = model.trainable()
             changed = {n:v.half() if n.startswith("encoder.") else v for n,v in model.state_dict().items() if n in names or n.startswith("head.")}
             torch.save(dict(epoch=1,state=changed),kaggle/"best-full.pt")
             digest = p.hashlib.sha256((kaggle/"best-full.pt").read_bytes()).hexdigest()

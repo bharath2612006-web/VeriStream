@@ -2,12 +2,13 @@
 
 python audio_phase44.py pack AUDIO CACHE OUT    write the private Kaggle upload: clips.bin, clips.csv and head.pt
 python audio_phase44.py notebook                write Phase44-Kaggle.ipynb from this file and the ones it uses
+python audio_phase44.py rehearse INPUT XLSR OUT    a few steps of everything, to catch faults early
 python audio_phase44.py fit INPUT XLSR OUT      run on Kaggle by the notebook
 
 Only training and tuning clips are packed, never a test clip. Training starts from the published XLS-R weights and the
-classifier of Phase 4.3, so epoch 0 is the starting point to beat. Two recipes are compared: norms trains only layer
-normalization and the classifier, full trains every transformer layer slowly. The score and the limit on flagged real
-speech are those of Phase 4.3.
+classifier of Phase 4.3, so epoch 0 is the starting point to beat. The recipe full trains every transformer layer slowly.
+Training only layer normalization and the classifier did not beat the starting point, see the README. The score and the
+limit on flagged real speech are those of Phase 4.3.
 """
 import csv
 import hashlib
@@ -32,8 +33,9 @@ TRAIN = ("train","itw-tune","mlaad-train","asv5-train","libri-train","arctic-tra
 TUNE = ("mlaad-tune","asv5-tune","libri-tune","arctic-tune")
 FIELDS = ("set","path","label","speaker","system","offset","size")
 MOST, KEEP = 8000, 5*f.RATE    # Clips of each older collection, and samples kept of a training clip.
-RECIPES = dict(norms=1e-4,full=1e-5)
+RECIPES = dict(full=1e-5)
 EPOCHS, STEPS, BATCH, HEAD_LR = 6, 500, 32, 1e-4
+SCORING, EVERY = 16, 1    # Clips scored at once, and every how many tuning clips to use.
 MODULES = ("audio_sources","audio_features","audio_detector","audio_phase42","audio_phase43","audio_phase44")
 
 
@@ -158,12 +160,12 @@ class Listener(nn.Module):
         x = (x-x.mean(1,keepdim=True))/(x.var(1,keepdim=True,unbiased=False)+1e-7).sqrt()
         return self.head(torch.stack([h.float().mean(1) for h in self.encoder(x,output_hidden_states=True).hidden_states],1))
 
-    def trainable(self, recipe):
-        """Turns on the parameters of a recipe and returns their names."""
+    def trainable(self):
+        """Turns on the transformer layers and the classifier and returns their names."""
         self.requires_grad_(False)
         self.head.requires_grad_(True)
         for name,module in self.encoder.encoder.named_modules():
-            if recipe=="full" and name.startswith("layers.") or isinstance(module,nn.LayerNorm):
+            if name.startswith("layers.") or isinstance(module,nn.LayerNorm):
                 module.requires_grad_(True)
         return {n for n,p in self.named_parameters() if p.requires_grad}
 
@@ -179,11 +181,13 @@ def cast(device):
 @torch.inference_mode()
 def tuning_scores(model, path, rows, device):
     model.eval()
+    if device=="cuda":
+        torch.cuda.empty_cache()    # Training leaves its memory in pieces.
     result = {}
     for name in TUNE:
-        index = [n for n,r in enumerate(rows) if r["set"]==name]
+        index = [n for n,r in enumerate(rows) if r["set"]==name][::EVERY]
         for view in ("","-aug"):
-            loader = torch.utils.data.DataLoader(Clips(path,rows,[(n,i,bool(view),False) for i,n in enumerate(index)]),64,num_workers=workers())
+            loader = torch.utils.data.DataLoader(Clips(path,rows,[(n,i,bool(view),False) for i,n in enumerate(index)]),SCORING,num_workers=workers())
             s = []
             for x,_ in loader:
                 with cast(device):
@@ -206,7 +210,7 @@ def fit(folder, xlsr, out, device="cuda", seed=1):
     for recipe,rate in RECIPES.items():
         torch.manual_seed(seed)
         rng, model = np.random.default_rng(seed), Listener(f.encoder(xlsr),start["head"]).to(device)
-        names, best = model.trainable(recipe), -1
+        names, best = model.trainable(), -1
         groups = [dict(params=[p for n,p in model.named_parameters() if n in names and n.startswith("head.")==head],lr=lr) for head,lr in ((False,rate),(True,HEAD_LR))]
         opt = torch.optim.AdamW(groups,weight_decay=.01)
         plan = torch.optim.lr_scheduler.OneCycleLR(opt,[rate,HEAD_LR],total_steps=EPOCHS*STEPS,pct_start=.1)
@@ -230,6 +234,7 @@ def fit(folder, xlsr, out, device="cuda", seed=1):
                     scaler.update()
                     plan.step()
                     losses.append(loss.item())
+                opt.zero_grad()
             scored = tuning_scores(model,path,rows,device)
             np.savez(out/f"scores-{recipe}-{epoch}.npz",**{n:s for n,(_,s) in scored.items()})
             report = q.measure(scored,q.cutoff(scored,start["most"]))
@@ -243,6 +248,19 @@ def fit(folder, xlsr, out, device="cuda", seed=1):
                 torch.save(dict(recipe=recipe,epoch=epoch,cutoff=report["cutoff"],state=state),out/f"best-{recipe}.pt")
         del model, opt, groups, scaler, plan
         torch.cuda.empty_cache()
+
+
+def rehearse(*paths):
+    """The whole pipeline in about two minutes. Its scores mean nothing."""
+    global EPOCHS, STEPS, EVERY
+    full = EPOCHS, STEPS, EVERY
+    EPOCHS, STEPS, EVERY = 2, 8, 40
+    try:
+        fit(*paths)
+    finally:
+        EPOCHS, STEPS, EVERY = full
+    if torch.cuda.is_available():
+        print("Rehearsal passed, most GPU memory reserved %.1f GB"%(torch.cuda.max_memory_reserved()/2**30),flush=True)
 
 
 INTRO = """# VeriStream Phase 4.4 | Fine-tune the speech model for fake voices
@@ -272,22 +290,29 @@ for name in ("config.json","pytorch_model.bin"):
     if not (xlsr/name).exists():
         torch.hub.download_url_to_file(f"https://huggingface.co/facebook/wav2vec2-xls-r-300m/resolve/main/{name}",str(xlsr/name),progress=False)
 print(torch.cuda.get_device_name(),found[0].parent)"""
-RUN = """command = [sys.executable,"-u","/tmp/code/audio_phase44.py","fit",str(found[0].parent),"/tmp/audio","/kaggle/working/phase44"]
-with subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True) as run:
-    for line in run.stdout:
-        print(line,end="",flush=True)
-if run.returncode:
-    raise RuntimeError("Training failed, see the lines above")"""
+RUN = """import os
+
+def go(command, out):
+    env = dict(os.environ,PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")
+    with subprocess.Popen([sys.executable,"-u","/tmp/code/audio_phase44.py",command,str(found[0].parent),"/tmp/audio",out],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,env=env) as run:
+        for line in run.stdout:
+            print(line,end="",flush=True)
+    if run.returncode:
+        raise RuntimeError(f"{command} failed, see the lines above")
+
+go("rehearse","/tmp/rehearsal")"""
+TRAIN_ALL = 'go("fit","/kaggle/working/phase44")'
 OUTRO = """## Save your results
 
-Download the `phase44` folder: `best-norms.pt`, `best-full.pt`, `metrics.json` and the `scores-*.npz` files."""
+Download the `phase44` folder: `best-full.pt`, `metrics.json` and the `scores-*.npz` files."""
 
 
 def cells():
     here = Path(__file__).parent
     code = [("code",f"%%writefile /tmp/code/{m}.py\n"+(here/f"{m}.py").read_text(encoding="utf8")) for m in MODULES]
     return [("markdown",INTRO),("code",SETUP),("markdown","## Project code\n\nWritten by `python audio_phase44.py notebook`. Do not edit it here."),
-            ("code","!mkdir -p /tmp/code"),*code,("markdown","## Train and compare both recipes"),("code",RUN),("markdown",OUTRO)]
+            ("code","!mkdir -p /tmp/code"),*code,("markdown","## Rehearsal\n\nA few steps of everything. A fault shows up here within minutes. Ignore its scores."),("code",RUN),
+            ("markdown","## Training\n\nEpoch 0 is the starting point to beat."),("code",TRAIN_ALL),("markdown",OUTRO)]
 
 
 def notebook(path=None):
@@ -302,4 +327,4 @@ def notebook(path=None):
 
 if __name__=="__main__":
     command, *rest = sys.argv[1:]
-    dict(pack=pack,notebook=notebook,fit=fit)[command](*map(Path,rest))
+    dict(pack=pack,notebook=notebook,rehearse=rehearse,fit=fit)[command](*map(Path,rest))
