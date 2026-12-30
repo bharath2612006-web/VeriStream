@@ -137,12 +137,22 @@ def draw(rows, count, rng):
     return [(int(n),int(rng.integers(1<<31)),bool(rng.random()<.5),True) for n in order]
 
 
+def exact(run):
+    """Full precision inside mixed precision. Half precision convolutions return NaN on GTX 16 cards."""
+    def forward(x):
+        with torch.autocast(x.device.type,enabled=False):
+            return run(x.float())
+    return forward
+
+
 class Listener(nn.Module):
     """XLS-R and the classifier in one network. XLS-R stays without dropout."""
     def __init__(self, encoder, head):
         super().__init__()
         self.encoder, self.head = encoder, d.Detector(head["mean"],head["std"])
         self.head.load_state_dict(head)
+        for part in (encoder.feature_extractor,encoder.encoder.pos_conv_embed):
+            part.forward = exact(part.forward)
 
     def forward(self, x):
         x = (x-x.mean(1,keepdim=True))/(x.var(1,keepdim=True,unbiased=False)+1e-7).sqrt()
@@ -178,7 +188,10 @@ def tuning_scores(model, path, rows, device):
             for x,_ in loader:
                 with cast(device):
                     s.append(model(x.to(device)).float().cpu())
-            result[name+view] = [rows[n] for n in index], torch.cat(s).numpy()
+            s = torch.cat(s).numpy()
+            if not np.isfinite(s).all():
+                raise ValueError("Invalid scores")
+            result[name+view] = [rows[n] for n in index], s
     return result
 
 

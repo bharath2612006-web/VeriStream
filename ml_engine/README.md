@@ -735,3 +735,18 @@ The test sets of the earlier phases, **reused** and shown only as a check for re
 - LibriSpeech, M-AILABS and ASVspoof 5 all draw on volunteer audiobooks. ASVspoof 5 hides its speakers' names, so some LibriSpeech test readers may be in its training part. CMU ARCTIC is the more independent check.
 
 These test sets are now used. Do not tune on them.
+
+## Phase 4.4 fine-tuning the speech model
+
+Phases 4.1 to 4.3 train only a small classifier on fixed XLS-R features, and more data no longer helped. `audio_phase44.py` trains part of XLS-R itself. This needs more than the local 4 GB of graphics memory, so `Phase44-Kaggle.ipynb` runs it on a Kaggle T4. **There are no results yet.**
+
+- Two recipes start from the published XLS-R weights and the first classifier of the Phase 4.3 candidate `real`: `norms` trains layer normalization and the classifier (363,034 values), `full` trains every transformer layer with a lower learning rate. Epoch 0 is the starting point to beat.
+- The upload holds 32,175 training and 8,584 tuning clips and no test clips. ASVspoof 2019 and In-the-Wild are cut down to at most 8,000 clips each. Batches are half real and half fake.
+- The score and the limit on flagged real speech are those of Phase 4.3. The tuning sets have now guided three phases, so expect the tuning score to be flattering.
+- All earlier test sets are used. A fair final result needs new data, for example Deepfake-Eval-2024.
+- Keep the upload private. Parts of it are licensed for non-commercial use only.
+
+```powershell
+python -B -u ml_engine/audio_phase44.py pack E:/Datasets/Audio artifacts/audio E:/Datasets/Audio/phase44-kaggle
+python -B ml_engine/audio_phase44.py notebook   # rewrite the notebook after a code change
+```
