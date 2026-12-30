@@ -750,3 +750,23 @@ Phases 4.1 to 4.3 train only a small classifier on fixed XLS-R features, and mor
 python -B -u ml_engine/audio_phase44.py pack E:/Datasets/Audio artifacts/audio E:/Datasets/Audio/phase44-kaggle
 python -B ml_engine/audio_phase44.py notebook   # rewrite the notebook after a code change
 ```
+
+### Fresh final test
+
+The earlier test sets are used, so `audio_fresh.py` scores two collections that no detector here has been trained, tuned or tested on. These rules were committed before any of their clips was scored:
+
+| Set | Real | Fake | Source | Licence |
+| --- | ---: | ---: | --- | --- |
+| Commercial voices | 933, from 14 YouTube videos | 933, from ElevenLabs, Amazon Polly, Hume, Speechify, Luvvoice and Kokoro | `garystafford/deepfake-audio-detection` at `fcf5344b` | CC BY 4.0 |
+| Social media (ML-ITW), 14 languages | 18,168 | 6,361 | `nccm2p2/ML-ITW` at `c4a69001` | None stated, so private evaluation only |
+
+- Counts are before leaving out Obama, Trump and Scarlett Johansson, who are also in the In-the-Wild collection, and clips shorter than 0.1 seconds.
+- The ML-ITW paper (arXiv 2603.05852) links another address that is no longer public. This copy matches its numbers of clips, people, languages and platforms, but nothing on the page confirms who uploaded it.
+- One Kaggle model is chosen first, on the tuning sets, with the Phase 4.3 rule. Then Phases 4.2, 4.3 and 4.4 are scored together, once, each at its own frozen cutoff.
+- The primary measure is balanced accuracy averaged over commercial voices, social media in English and social media in other languages. An altered copy of the commercial set is reported too.
+- The paper reports 40% to 50% equal error rate for published detectors on ML-ITW, so low scores are expected.
+
+```powershell
+python -B ml_engine/audio_fresh.py choose artifacts/audio KAGGLE_OUTPUT artifacts/audio/phase44
+python -B ml_engine/audio_fresh.py test E:/Datasets/Audio artifacts/audio KAGGLE_OUTPUT artifacts/audio/phase44   # needs pyarrow
+```
