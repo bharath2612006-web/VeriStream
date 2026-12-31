@@ -794,3 +794,23 @@ The earlier test sets are used, so `audio_fresh.py` scores two collections that 
 python -B ml_engine/audio_fresh.py choose artifacts/audio KAGGLE_OUTPUT artifacts/audio/phase44
 python -B ml_engine/audio_fresh.py test E:/Datasets/Audio artifacts/audio KAGGLE_OUTPUT artifacts/audio/phase44   # needs pyarrow
 ```
+
+Results of the single run on 31 December 2026, each detector at its own frozen cutoff, as fakes caught / real clips flagged:
+
+| Set | Real | Fake | Phase 4.2 | Phase 4.3 | Phase 4.4 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Commercial voices | 933 | 933 | 91.9% / 3.4% | 92.5% / 4.6% | 92.1% / 1.4% |
+| Commercial voices, altered copy | 933 | 933 | 78.9% / 3.8% | 80.1% / 4.7% | 81.2% / 2.4% |
+| Social media, English | 6,616 | 1,494 | 42.8% / 3.3% | 46.5% / 3.8% | 54.6% / 2.7% |
+| Social media, 13 other languages | 11,237 | 4,569 | 37.6% / 2.5% | 41.8% / 3.4% | 44.8% / 4.2% |
+| **Primary measure** (mean balanced accuracy, without the altered copy) | | | **77.2%** | **78.2%** | **80.5%** |
+
+Equal error rate of Phase 4.4: 4.2% commercial, 7.4% altered, 15.7% social English, 20.5% social other. No clip was too short.
+
+- **Phase 4.4 is the best of the three, by 3.3 points over Phase 4.2.** Resampling whole speakers, videos and tools gives a 95% range of 0.8 to 6.1 points over Phase 4.2 and 0.2 to 4.8 over Phase 4.3. The sets were resampled separately, although some speakers appear in both social sets.
+- **About half of that gain comes from one person.** The fakes of Milei on X (261 clips) went from 39% to 97% caught. Without them, English fakes caught rise only from 43.6% to 45.6%, and the overall gain is about 1.7 points. This was checked after seeing the results.
+- **About half of the social media fakes are still missed.** The detector is not reliable enough to clear a social media clip as real. German (8%), Turkish (13%), Spanish (19%) and Russian (5%) fakes are mostly missed.
+- **Most real voices are not flagged, but a few people are flagged often.** One Chinese speaker (yuhua, 530 clips) went from 31% to 69% flagged and causes most of the false alarms outside English. Without that speaker the rate is 1.0% for both Phase 4.2 and 4.4. Ariana Grande (22%) and Tim Cook (15%) are also flagged often.
+- **ElevenLabs is the weakest commercial tool:** 76% caught, and 53% in the altered copy, against 93% or more for the other tools on published clips.
+- Commercial real speech comes from only 14 videos, so its false alarm rate is uncertain.
+- These sets are now used. Do not tune on them. The remaining fresh test is Deepfake-Eval-2024.
