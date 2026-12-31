@@ -32,7 +32,7 @@ import audio_phase44 as r
 SHARED = {"obama","trump","scarlettjohansson"}
 TOOLS = dict(el="ElevenLabs",hg="Kokoro",hu="Hume",lv="Luvvoice",po="Amazon Polly",sp="Speechify")
 LABELS = {"bona-fide":0,"spoof":1}
-BATCH = 16
+BATCH = 4    # Both speech models fit in 4 GB of graphics memory only with small batches.
 
 
 def tuning(cache, kaggle, device):
