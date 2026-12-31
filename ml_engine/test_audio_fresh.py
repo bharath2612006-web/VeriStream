@@ -47,6 +47,23 @@ class FreshTest(unittest.TestCase):
             scored, s, short = a.score(a.social(Path(t)),dict(x=lambda x:x[:,0]),"cpu")
             self.assertEqual((len(scored),len(s["x"]),short),(4,4,1))
 
+    def test_interrupted_scoring_continues(self):
+        clips = [(dict(n=n),voice(n)) for n in range(300)]
+        first, partial = dict(x=lambda x:x[:,0]), None
+        whole = a.score(clips,first,"cpu")
+        with tempfile.TemporaryDirectory() as t:
+            partial = Path(t)/"partial.npz"
+
+            def broken():
+                yield from clips[:280]
+                raise KeyboardInterrupt
+            with self.assertRaises(KeyboardInterrupt):
+                a.score(broken(),first,"cpu",partial=partial)
+            seen = []
+            rows, s, _ = a.score(clips,dict(x=lambda x:(seen.append(len(x)),x[:,0])[1]),"cpu",partial=partial)
+        self.assertEqual((sum(seen),rows),(300-256,whole[0]))
+        np.testing.assert_array_equal(s["x"],whole[1]["x"])
+
     def test_choice_follows_the_rule(self):
         with tempfile.TemporaryDirectory() as t:
             root, kaggle, out = Path(t), Path(t)/"kaggle", Path(t)/"out"

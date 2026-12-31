@@ -13,9 +13,11 @@ The primary measure is balanced accuracy at the frozen cutoff, averaged over com
 Each detector keeps its own cutoff. Nothing may be tuned on these clips.
 """
 import json
+import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
 from pathlib import Path
 
 import numpy as np
@@ -108,9 +110,15 @@ def blocks(items, size):
 
 
 @torch.inference_mode()
-def score(clips, scorers, device, altered=False):
-    """Rows and one column of scores per scorer. Clips too short for the detector are counted, not scored."""
-    rows, columns, short, start = [], {n:[] for n in scorers}, 0, time.time()
+def score(clips, scorers, device, altered=False, partial=None):
+    """Rows and one column of scores per scorer. Clips too short for the detector are counted, not scored.
+
+    An interrupted run continues from the partial file. No error rate is computed before the end."""
+    rows, columns, short, done, start = [], {n:[] for n in scorers}, 0, 0, time.time()
+    if partial and partial.exists():
+        with np.load(partial) as z:
+            rows, short, done = json.loads(str(z["rows"])), int(z["short"]), int(z["done"])
+            columns = {n:[z["score "+n]] for n in scorers}
 
     def prepare(v):
         n, (row,blob) = v
@@ -120,7 +128,7 @@ def score(clips, scorers, device, altered=False):
             return row, None
         return row, f.augment(f.balance(x,[43,n]),[42,n]) if altered else x
     with ThreadPoolExecutor(3) as pool:
-        for part in blocks(enumerate(clips),256):
+        for part in blocks(islice(enumerate(clips),done,None),256):
             ready = [v for v in pool.map(prepare,part) if v[1] is not None]
             short += len(part)-len(ready)
             for a in range(0,len(ready),BATCH):
@@ -128,6 +136,11 @@ def score(clips, scorers, device, altered=False):
                 for n,run in scorers.items():
                     columns[n].append(run(x).float().cpu().numpy())
             rows += [v for v,_ in ready]
+            done += len(part)
+            if partial:
+                with open(f"{partial}.tmp","wb") as file:
+                    np.savez(file,rows=json.dumps(rows),short=short,done=done,**{"score "+n:np.concatenate(v) for n,v in columns.items()})
+                os.replace(f"{partial}.tmp",partial)
             print(len(rows),"clips",round(time.time()-start),"s",flush=True)
     result = {n:np.concatenate(v) for n,v in columns.items()}
     if not all(np.isfinite(v).all() for v in result.values()):
@@ -181,7 +194,7 @@ def test(audio, cache, kaggle, out, device):
         return (s+fixed("4.2")(x))/2 if choice["average"] else s
     scorers, result = {"4.2":fixed("4.2"),"4.3":fixed("4.3"),"4.4":latest}, {n:{} for n in ("4.2","4.3","4.4")}
     for name,clips,altered in (("commercial",commercial,False),("commercial-aug",commercial,True),("social",social,False)):
-        rows, s, short = score(clips(audio),scorers,device,altered)
+        rows, s, short = score(clips(audio),scorers,device,altered,out/f"partial-{name}.npz")
         np.savez(out/f"test-scores-{name}.npz",**s)
         p.save(out/f"test-rows-{name}.json",rows)
         for n in scorers:

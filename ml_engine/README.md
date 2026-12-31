@@ -738,8 +738,7 @@ These test sets are now used. Do not tune on them.
 
 ## Phase 4.4 fine-tuning the speech model
 
-Phases 4.1 to 4.3 train only a small classifier on fixed XLS-R features, and more data no longer helped. `audio_phase44.py` trains part of XLS-R itself. This needs more than the local 4 GB of graphics memory, so `Phase44-Kaggle.ipynb` runs it on a Kaggle T4. The `full` recipe has no results yet.
-
+Phases 4.1 to 4.3 train only a small classifier on fixed XLS-R features, and more data no longer helped. `audio_phase44.py` trains part of XLS-R itself. This needs more than the local 4 GB of graphics memory, so `Phase44-Kaggle.ipynb` runs it on a Kaggle T4. 
 - Two recipes start from the published XLS-R weights and the first classifier of the Phase 4.3 candidate `real`: `norms` trains layer normalization and the classifier (363,034 values), `full` trains every transformer layer with a lower learning rate (302,574,106 values). Epoch 0 is the starting point to beat.
 - **`norms` did not help.** The starting point scored 0.9464 on the tuning sets (92.9% caught, 3.6% flagged). Six epochs scored 0.9367 to 0.9410. The later epochs flagged fewer real clips (2.2% to 2.6%) but caught fewer fakes (90.4% to 90.8%). The recipe is dropped from the code, which is in commit `fcd4a0b`.
 - The first run then stopped in `full`, because scoring after the first epoch ran out of GPU memory. Scoring now uses smaller batches, and the notebook first rehearses the whole pipeline for a few steps.
@@ -752,6 +751,29 @@ Phases 4.1 to 4.3 train only a small classifier on fixed XLS-R features, and mor
 python -B -u ml_engine/audio_phase44.py pack E:/Datasets/Audio artifacts/audio E:/Datasets/Audio/phase44-kaggle
 python -B ml_engine/audio_phase44.py notebook   # rewrite the notebook after a code change
 ```
+
+Tuning results of `full`, from Kaggle:
+
+| Epoch | Score | Fakes caught | Real flagged |
+| --- | ---: | ---: | ---: |
+| 0, starting point | 0.9464 | 92.9% | 3.6% |
+| 1 | 0.9366 | 91.1% | 3.8% |
+| 2 | 0.9409 | 91.9% | 3.7% |
+| **3** | **0.9571** | 94.9% | 3.5% |
+| 4 | 0.9449 | 91.8% | 2.8% |
+| 5 | 0.9475 | 92.1% | 2.6% |
+| 6 | 0.9498 | 92.5% | 2.6% |
+
+The score moves up and down between epochs by about as much as the gain, so part of the gain of epoch 3 is luck. The saved weights are rounded to half precision. Scored again locally with the same cutoff they give 0.9545 (95.0% caught, 4.1% flagged), so the final cutoff was chosen on the local scores:
+
+| Candidate | Score | Fakes caught | Real flagged |
+| --- | ---: | ---: | ---: |
+| Phase 4.2 | 0.9295 | 89.8% | 3.9% |
+| Phase 4.3 | 0.9394 | 91.2% | 3.4% |
+| `full`, epoch 3 | 0.9552 | 94.9% | 3.9% |
+| **`full`, averaged with Phase 4.2** | **0.9557** | 93.9% | 2.7% |
+
+The bold one was frozen before testing: cutoff 0.5620, `best-full.pt` SHA-256 `a3e03daf65bfc7229d68d06d91cd286f2bd22780b2685a1382ca46d422619e5a`.
 
 ### Fresh final test
 
