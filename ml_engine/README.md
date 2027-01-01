@@ -830,4 +830,8 @@ Phase 4.4 misses about half of the English social media fakes. Phase 4.5 stays w
 python -B ml_engine/audio_phase45.py extract E:/Datasets/Audio
 python -B -u ml_engine/audio_phase45.py pack E:/Datasets/Audio artifacts/audio E:/Datasets/Audio/phase45-kaggle
 python -B ml_engine/audio_phase45.py notebook   # rewrite the notebook after a code change
+# The Kaggle results go to artifacts/audio/phase45-kaggle
+python -B -u ml_engine/audio_radar.py tune E:/Datasets/Audio artifacts/audio E:/Datasets/Audio/phase45-kaggle artifacts/audio/phase45 4.2 4.4 4.5
+python -B ml_engine/audio_radar.py choose artifacts/audio artifacts/audio/phase45
+python -B -u ml_engine/audio_radar.py test E:/Datasets/Audio artifacts/audio artifacts/audio/phase45
 ```
