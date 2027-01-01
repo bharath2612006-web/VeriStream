@@ -275,10 +275,8 @@ No test clips are included. The results are tuning results, and the chosen model
 SETUP = """import subprocess, sys
 from pathlib import Path
 import torch
-try:
-    import av
-except ImportError:
-    subprocess.check_call([sys.executable,"-m","pip","install","-q","av>=14,<20"])
+# A fixed version, because av 19.2.0 fails on some MP3 and AAC clips.
+subprocess.check_call([sys.executable,"-m","pip","install","-q","av==19.0.2"])
 if not torch.cuda.is_available():
     raise RuntimeError("Enable a Kaggle GPU accelerator")
 found = list(Path("/kaggle/input").rglob("clips.bin"))
