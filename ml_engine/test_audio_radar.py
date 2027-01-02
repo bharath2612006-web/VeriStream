@@ -40,13 +40,13 @@ class RadarTest(unittest.TestCase):
         head = d.Detector(torch.zeros(3,16),torch.ones(3,16)).state_dict()
         with tempfile.TemporaryDirectory() as t, mock.patch.object(f,"encoder",tiny), mock.patch.object(v,"rows",rows):
             root, out = Path(t), Path(t)/"out"
-            for name in ("phase42","phase43","phase44","phase44-kaggle","phase45-kaggle"):
+            for name in ("phase42","phase43","phase44","phase44-kaggle","phase46-kaggle"):
                 (root/name).mkdir()
             torch.save(dict(cutoff=0.,models=[head]),root/"phase42/detector.pt")
             torch.save(dict(models=[head]),root/"phase43/candidate-real.pt")
             (root/"phase43/tune.json").write_text(json.dumps({"4.2":dict(mean_flagged=.5)}))
             weights(root/"phase44-kaggle",head,0.)
-            weights(root/"phase45-kaggle",head,1.)
+            weights(root/"phase46-kaggle",head,1.)
             digest = p.hashlib.sha256((root/"phase44-kaggle/best-full.pt").read_bytes()).hexdigest()
             p.save(root/"phase44/choice.json",dict(cutoff=0.,sha256=digest))
             v.pack(root,root,root/"up")
@@ -54,7 +54,7 @@ class RadarTest(unittest.TestCase):
             part, old = a.load(out/"tune-4.2-english-tune-aug.npz")
             # Unchanged weights give the same answer through both code paths, and the changed model differs.
             self.assertLess(np.abs(old-a.load(out/"tune-4.4-english-tune-aug.npz")[1]).max(),.01)
-            self.assertGreater(np.abs(old-a.load(out/"tune-4.5-english-tune-aug.npz")[1]).min(),.5)
+            self.assertGreater(np.abs(old-a.load(out/"tune-4.6-english-tune-aug.npz")[1]).min(),.5)
             # The altered clips are those the notebook scores.
             k = [n for n,x in enumerate(made(root/"up")) if x["set"]=="english-tune"]
             there = r.Clips(root/"up/clips.bin",made(root/"up"),[(n,i,True,False) for i,n in enumerate(k)])
@@ -68,7 +68,7 @@ class RadarTest(unittest.TestCase):
             with mock.patch.object(v,"radar_choice",lambda *_:radar), mock.patch.object(v,"full",lambda *_:tools):
                 a.test(root,root,out,"cpu")
                 result = json.loads((out/"test.json").read_text())
-                self.assertEqual(set(result["4.5"]),{"radar EN","radar ENSG","mean_balanced","new tools"})
+                self.assertEqual(set(result["4.6"]),{"radar EN","radar ENSG","mean_balanced","new tools"})
                 with self.assertRaises(ValueError):
                     a.test(root,root,out,"cpu")
                 (out/"test.json").unlink()

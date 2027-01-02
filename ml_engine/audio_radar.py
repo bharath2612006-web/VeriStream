@@ -1,10 +1,10 @@
-"""Phase 4.5: choose between the audio detectors, then test them once on fresh English clips.
+"""Phase 4.6: choose between the audio detectors, then test them once on fresh English clips.
 
-python audio_radar.py tune AUDIO CACHE PACKED OUT NAME...    score the packed tuning clips, NAME is 4.2, 4.4 or 4.5
+python audio_radar.py tune AUDIO CACHE PACKED OUT NAME...    score the packed tuning clips, NAME is 4.2, 4.4 or 4.6
 python audio_radar.py choose CACHE OUT                       freeze one detector by the rule in the README
 python audio_radar.py test AUDIO CACHE OUT                   RADAR 2026 English and the unheard MLAAD tools, once
 
-CACHE holds phase42/, phase44/, phase44-kaggle/ and phase45-kaggle/. Each speech model is loaded alone, because two do
+CACHE holds phase42/, phase44/, phase44-kaggle/ and phase46-kaggle/. Each speech model is loaded alone, because two do
 not fit well in 4 GB. Averages with Phase 4.2 are formed from the saved scores. Interrupted runs continue.
 """
 import csv
@@ -23,7 +23,7 @@ import audio_phase43 as q
 import audio_phase44 as r
 import audio_phase45 as v
 
-FOLDER = {"4.4":"phase44-kaggle","4.5":"phase45-kaggle"}
+FOLDER = {"4.4":"phase44-kaggle","4.6":"phase46-kaggle"}
 NAMES = ("4.2",*FOLDER)
 VIEWS = ("","-aug")
 a.BATCH = 16    # One speech model at a time leaves room for more clips.
@@ -94,7 +94,7 @@ def choose(cache, out):
     frozen = json.loads((cache/"phase44/choice.json").read_text())
     report = {"4.2":q.measure(raw["4.2"],state["cutoff"]),"4.4":q.measure(mean("4.4"),frozen["cutoff"])}
     # Phase 4.4 keeps its frozen cutoff above. Here it also competes under the rule of this phase.
-    candidates = {"4.4+4.2":mean("4.4"),"4.5":raw["4.5"],"4.5+4.2":mean("4.5")}
+    candidates = {"4.4+4.2":mean("4.4"),"4.6":raw["4.6"],"4.6+4.2":mean("4.6")}
     for name,scored in candidates.items():
         report[name] = q.measure(scored,q.cutoff(scored,v.MOST))
     for name,x in report.items():
@@ -135,9 +135,9 @@ def test(audio, cache, out, device):
         gc.collect()
         torch.cuda.empty_cache()
     mean = lambda name,part:(raw[name,part]+raw["4.2",part])/2
-    cuts = {"4.2":torch.load(cache/"phase42/detector.pt",map_location="cpu",weights_only=True)["cutoff"],"4.4":frozen["cutoff"],"4.5":choice["cutoff"]}
+    cuts = {"4.2":torch.load(cache/"phase42/detector.pt",map_location="cpu",weights_only=True)["cutoff"],"4.4":frozen["cutoff"],"4.6":choice["cutoff"]}
     scores = {"4.2":lambda part:raw["4.2",part],"4.4":lambda part:mean("4.4",part),
-              "4.5":lambda part:mean(choice["model"],part) if choice["average"] else raw[choice["model"],part]}
+              "4.6":lambda part:mean(choice["model"],part) if choice["average"] else raw[choice["model"],part]}
     result = {}
     for name,get in scores.items():
         result[name] = a.report(rows["radar"],get("radar"),cuts[name])

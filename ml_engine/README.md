@@ -830,8 +830,32 @@ Phase 4.4 misses about half of the English social media fakes. Phase 4.5 stays w
 python -B ml_engine/audio_phase45.py extract E:/Datasets/Audio
 python -B -u ml_engine/audio_phase45.py pack E:/Datasets/Audio artifacts/audio E:/Datasets/Audio/phase45-kaggle
 python -B ml_engine/audio_phase45.py notebook   # rewrite the notebook after a code change
-# The Kaggle results go to artifacts/audio/phase45-kaggle
-python -B -u ml_engine/audio_radar.py tune E:/Datasets/Audio artifacts/audio E:/Datasets/Audio/phase45-kaggle artifacts/audio/phase45 4.2 4.4 4.5
+```
+
+**Result: training did not help.** No epoch beat the start, so the saved model holds exactly the Phase 4.4 weights. The final test was not run and its clips stay unscored. Kaggle tuning results, each at the best cutoff that flags at most 4% of real clips on average:
+
+| Epoch | Score | RADAR AUC | RADAR altered AUC | English tools AUC | English tools altered AUC |
+|---|---|---|---|---|---|
+| 0 (Phase 4.4) | **0.902** | 0.942 | 0.913 | **0.965** | **0.917** |
+| 1 | 0.850 | 0.962 | 0.931 | 0.887 | 0.778 |
+| 5 (best trained) | 0.899 | **0.974** | 0.953 | 0.959 | 0.888 |
+| 6 | 0.893 | **0.974** | **0.953** | 0.954 | 0.877 |
+
+RADAR improved while the English tools got worse. The real side of the English tools is a single audiobook speaker (`mary_ann`), and most flagged real clips are hers (18% to 20% in the last epochs, against at most 0.5% in RADAR), so that one voice largely sets the cutoff. ASVspoof 5 stayed near perfect.
+
+## Phase 4.6 gentler training and mixed weights
+
+`audio_phase46.py` uses the Phase 4.5 upload unchanged. These choices were fixed after the Phase 4.5 tuning results above and before any Phase 4.6 or final test clip was scored:
+
+- **Two plans**, both starting from Phase 4.4: `gentle` (learning rate 3e-6, 4 epochs) and `full` (1e-5, 6 epochs, as in Phase 4.5).
+- **Mixed weights.** The trained weights are averaged with those of the start, and the mixes are scored: shares 0.5 and 1 at epochs 2 and 4 of `gentle`, and 0.25, 0.5 and 0.75 at epochs 5 and 6 of `full`.
+- **Tuning sets, score, 4% limit, choice and the single final test are those of Phase 4.5**, with 4.6 in place of 4.5. If nothing beats the start, the final test is not spent.
+- **Known limits.** Ten mixes compete on the same tuning clips, so the winning tuning score is slightly optimistic. The one-speaker weakness of the English tuning set remains.
+
+```powershell
+python -B ml_engine/audio_phase46.py notebook
+# The Kaggle results go to artifacts/audio/phase46-kaggle
+python -B -u ml_engine/audio_radar.py tune E:/Datasets/Audio artifacts/audio E:/Datasets/Audio/phase45-kaggle artifacts/audio/phase45 4.2 4.4 4.6
 python -B ml_engine/audio_radar.py choose artifacts/audio artifacts/audio/phase45
 python -B -u ml_engine/audio_radar.py test E:/Datasets/Audio artifacts/audio artifacts/audio/phase45
 ```
